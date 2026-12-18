@@ -1,0 +1,196 @@
+// 가방 개수 읽기
+// 1) 가방 창의 "가방/주머니" 탭 그림을 찾아 칸 위치(가로 7 × 세로 8, 44픽셀 간격)를 정한다
+// 2) 칸 오른쪽 아래 흰 숫자를 게임 글꼴 모양과 그대로 비교해 읽는다 (글자 읽기 도구 없이)
+// 3) 칸 그림을 작은 요약값으로 만들어, 사용자가 한 번 이름을 붙여 둔 그림과 맞춘다
+// 4) 가방을 스크롤해도 겹치는 줄을 맞춰 이어 붙이고, 같은 아이템은 합친다
+window.Bag = (() => {
+  const PITCH = 44, COLS = 7, ROWS = 8, GX = 9, GY = 25; // 칸 (0,0) = 탭 그림 위치 + (9, 25)
+  const AW = 154, AH = 22;
+  const ANCHOR = '50,16,77;33,16,77;44,17,80;52,11,90;35,14,99;36,7,251;104,15,72;48,12,250;43,12,251;40,13,101;44,8,101;7,1,68;112,16,230;124,16,230;117,16,230;102,10,87;106,10,91;117,7,230;112,7,230;118,12,96;76,3,101;4,9,34;151,3,91;82,3,90;38,15,82;74,5,117;2,1,33;30,7,92;51,7,251;47,15,79;48,18,80;40,17,83;133,15,68;12,1,45;40,7,101;47,7,98;99,14,78;121,15,82;105,18,75;132,18,71;49,9,95;129,17,73;9,5,117;33,8,97;110,14,91;132,7,230;36,11,252;1,20,48;101,7,230;120,18,80;46,10,102;133,11,83;38,9,102;131,13,84;105,7,230;127,15,77;125,7,93;149,5,96;125,11,92;108,12,90;121,7,100;108,8,94;123,13,96;121,11,99;119,9,98;111,10,97;113,13,97;116,10,96;123,9,96;84,5,95;4,3,21;2,12,65;51,2,1;73,2,1;45,2,1;15,2,1;38,2,1;19,2,2;65,2,2;30,2,1;69,2,1;85,2,1;145,2,1;26,2,1;57,2,1;34,2,1;126,2,1;61,2,1;120,2,1;139,2,1;146,19,58;64,11,77;71,8,72;71,19,60;91,17,62;132,14,230;95,10,77;114,4,52;95,19,62;67,17,64;32,13,93;110,10,96;43,8,252;44,19,78;63,17,68;134,12,81;132,8,230;138,19,64;21,18,65;135,13,79;124,11,230;68,9,72;43,20,77;99,17,71;129,12,86;63,9,77;34,20,76;97,13,78;129,9,88;72,20,60'
+    .split(';').map(s => s.split(',').map(Number));
+  // 숫자 0~9: 한 칸에 세로 8줄, 왼쪽부터 5열 (1은 3열)
+  const DIGITS = {
+    0: '01111110|10000001|10000001|10000001|01111110',
+    1: '01000000|01000000|11111111|00000000|00000000',
+    2: '01100011|10000101|10001001|10010001|01100001',
+    3: '01000010|10010001|10010001|10010001|01101110',
+    4: '00001100|00110100|11000100|11111111|00000100',
+    5: '11110010|10010001|10010001|10010001|10001110',
+    6: '01111110|10010001|10010001|10010001|01001110',
+    7: '10000000|10000000|10000111|10111000|11000000',
+    8: '01101110|10010001|10010001|10010001|01101110',
+    9: '01110010|10001001|10001001|10001001|01111110',
+  };
+  const DG = Object.entries(DIGITS).map(([d, s]) => [d, s.replace(/\|/g, '')]);
+
+  const KEY = 'gersang-calc-icons-v1';
+  let icons = []; // [{f: 요약값, item: 이름 ('' = 무시)}]
+  try { icons = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
+  const saveIcons = () => { try { localStorage.setItem(KEY, JSON.stringify(icons)); } catch (e) {} };
+
+  let last = null;          // 마지막으로 찾은 탭 그림 위치
+  let curK = 0;             // 지금 보이는 맨 윗줄이 R의 몇 번째 줄인지
+  let pend = null;          // 이름이 이미 있는 그림을 다른 이름으로 바꿀 때는 두 번 연속 확인
+  let want = new Map();     // 가려져서 아직 그림을 못 본 칸에 붙일 이름: 'row,col' → item
+  // 설명 창의 회색 네모(아이템 큰 그림 틀, 약 61픽셀)는 마우스 위치에서 늘 (115, 30)만큼 떨어져 있다 (사용자 화면 10장으로 잰 값, 허용 범위 107~130)
+  const TIP_DX = 115, TIP_DY = 30;
+  // 단, 가방 오른쪽 끝 칸(5~7번째 줄)에서는 설명 창이 화면 밖으로 안 나가게 왼쪽으로 밀려서 회색 네모가 x=863 근처에 멈춘다
+  const CLAMP_X = 856;
+  const isG = (D, i) => { const r = D[i], g = D[i+1], b = D[i+2]; return Math.abs(r - g) < 16 && Math.abs(g - b) < 16 && r > 115 && r < 220; };
+  // 색 요약: 어두운 바탕을 뺀 픽셀의 평균 색 (밝기 차이에 덜 흔들리게 비율로)
+  function colorSig(D, W, x0, y0, w, h){
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const i = (y * W + x) * 4; if (Math.max(D[i], D[i+1], D[i+2]) > 70) { r += D[i]; g += D[i+1]; b += D[i+2]; n++; } }
+    return n ? [r / n, g / n, b / n] : [0, 0, 0];
+  }
+  function fSig(f){ let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < f.length; i += 3) if (Math.max(f[i], f[i+1], f[i+2]) > 50) { r += f[i]; g += f[i+1]; b += f[i+2]; n++; } return n ? [r / n, g / n, b / n] : [0, 0, 0]; }
+  function sigDist(a, b){ const sa = a[0] + a[1] + a[2] + 1, sb = b[0] + b[1] + b[2] + 1; return Math.abs(a[0] / sa - b[0] / sb) + Math.abs(a[1] / sa - b[1] / sb) + Math.abs(a[2] / sa - b[2] / sb) + Math.abs(sa - sb) / 765 * 0.3; }
+  function tipBox(D, W, H, ox, oy){
+    let best = 0.7, bb = null;
+    const x0 = Math.max(0, ox + 40), x1 = Math.min(W - 66, ox + PITCH * COLS + TIP_DX), y0 = Math.max(0, oy - 10), y1 = Math.min(H - 66, oy + PITCH * ROWS + TIP_DY);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      let q = 0; for (let k = 0; k < 24; k += 4) if (isG(D, (y * W + x + k) * 4)) q++; if (q < 3) continue; // 윗변이 회색인 곳만
+      for (const s of [60, 61, 62]) {
+        let c = 0;
+        for (let k = 0; k <= s; k += 2) { if (isG(D, (y * W + x + k) * 4)) c++; if (isG(D, ((y + s) * W + x + k) * 4)) c++; if (isG(D, ((y + k) * W + x) * 4)) c++; if (isG(D, ((y + k) * W + x + s) * 4)) c++; }
+        const sc = c / (2 * (s + 2)); if (sc > best) { best = sc; bb = {x, y}; }
+      }
+    }
+    return bb;
+  }
+  let R = [];               // 이어 붙인 가방 줄들: [[{f, n, empty, img}] × 7]
+  let unknown = [];         // 이름 모르는 그림: [{f, img, n}]
+
+  function gray(D, W, H){ const o = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) o[i] = (D[i*4] * 3 + D[i*4+1] * 6 + D[i*4+2]) / 10; return o; }
+  function score(G, W, x, y, cap){
+    let s = 0; for (const p of ANCHOR) { s += Math.abs(G[(y + p[1]) * W + x + p[0]] - p[2]); if (s > cap) return s; } return s;
+  }
+  function findAnchor(G, W, H){
+    const lim = ANCHOR.length * 12;
+    if (last && last.x + AW <= W && last.y + AH <= H && score(G, W, last.x, last.y, lim) < lim) return last;
+    let best = lim, bx = -1, by = -1;
+    for (let y = 0; y + AH <= H; y++) for (let x = 0; x + AW <= W; x++) { const s = score(G, W, x, y, best); if (s < best) { best = s; bx = x; by = y; } }
+    return bx < 0 ? null : (last = {x: bx, y: by});
+  }
+  function readCount(D, W, x0, y0){
+    let out = '';
+    for (const sx of [34, 28, 22, 16, 10]) {
+      let bits = '';
+      for (let x = sx; x < sx + 5; x++) for (let y = 31; y < 39; y++) { const i = ((y0 + y) * W + x0 + x) * 4; bits += Math.min(D[i], D[i+1], D[i+2]) > 200 ? '1' : '0'; }
+      if (!bits.includes('1')) break;
+      let bd = null, bs = 99; for (const [d, t] of DG) { let s = 0; for (let k = 0; k < 40; k++) if (bits[k] !== t[k]) s++; if (s < bs) { bs = s; bd = d; } }
+      if (bs > 3) { if (out) break; return null; } // 숫자 앞의 그림 조각이면 거기서 멈추고, 끝자리부터 아니면 가려진 칸
+      out = bd + out;
+    }
+    return out ? +out : null;
+  }
+  function cellInfo(src, D, W, x0, y0){
+    let bright = 0;
+    for (let y = y0 + 3; y < y0 + 40; y++) for (let x = x0 + 3; x < x0 + 40; x++) { const i = (y * W + x) * 4; if (Math.max(D[i], D[i+1], D[i+2]) > 90) bright++; }
+    if (bright < 15) return {empty: true};
+    const f = [];
+    for (let by = 0; by < 6; by++) for (let bx = 0; bx < 9; bx++) {
+      let r = 0, g = 0, b = 0;
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const i = ((y0 + 4 + by * 4 + y) * W + x0 + 3 + bx * 4 + x) * 4; r += D[i]; g += D[i+1]; b += D[i+2]; }
+      f.push(r >> 4, g >> 4, b >> 4);
+    }
+    return {f, n: readCount(D, W, x0, y0), x0, y0, src};
+  }
+  const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+  function who(f){ let best = 3, it; for (const k of icons) { const d = dist(f, k.f); if (d < best) { best = d; it = k.item; } } return it; } // undefined = 모름
+
+  // 새로 본 8줄을 이어 붙인 줄들(R)의 어디에 놓을지: 그림이 같은 줄이 가장 많이 겹치는 위치
+  function place(V){
+    if (!R.length) return 0;
+    const sameRow = (a, b) => {
+      let m = 0, real = 0;
+      for (let i = 0; i < COLS; i++) { const x = a[i], y = b[i]; if (y.hid || x.hid) continue; if (!x.empty) real++; if ((x.empty && y.empty) || (x.f && y.f && dist(x.f, y.f) < 3)) m++; }
+      return real >= 2 && m >= Math.min(5, b.filter(c => !c.hid).length - 1) && m >= 2;
+    };
+    let bestK = null, bestS = 0;
+    for (let k = -(ROWS - 1); k <= R.length; k++) {
+      let s = 0; for (let r = 0; r < ROWS; r++) { const old = R[k + r]; if (old && sameRow(old, V[r])) s++; }
+      if (s > bestS) { bestS = s; bestK = k; }
+    }
+    return bestS >= 2 ? bestK : null;
+  }
+
+  function read(canvas){
+    const W = canvas.width, H = canvas.height;
+    const D = canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data;
+    const a = findAnchor(gray(D, W, H), W, H); if (!a) return null;
+    const ox = a.x + GX, oy = a.y + GY; if (ox + PITCH * COLS > W || oy + PITCH * ROWS > H) return null;
+    // 설명 창이 떠 있으면 마우스 위치(= 회색 네모 - (109, 30))를 구하고, 그 오른쪽 아래(설명 창·마우스에 가린 칸)는 전에 읽은 값을 그대로 둔다
+    const tip = tipBox(D, W, H, ox, oy), cur = tip && {x: tip.x - TIP_DX, y: tip.y - TIP_DY};
+    const hidden = (i, j) => cur && ox + (i + 1) * PITCH > cur.x && oy + (j + 1) * PITCH > cur.y && oy + j * PITCH < cur.y + 250; // 설명 창 높이 약 250
+    const V = [];
+    for (let j = 0; j < ROWS; j++) { const row = []; for (let i = 0; i < COLS; i++) row.push(hidden(i, j) ? {hid: true} : cellInfo(canvas, D, W, ox + i * PITCH, oy + j * PITCH)); V.push(row); }
+    let k = place(V), note = '';
+    const hoverAt = k0 => {
+      if (!cur) return null;
+      const col = Math.floor((cur.x - ox) / PITCH), row = Math.floor((cur.y - oy) / PITCH);
+      if (row < 0 || row >= ROWS) return null;
+      // 밀린 설명 창: 줄은 맞지만 칸은 모른다 → 오른쪽 칸들 중에서 설명 창 큰 그림 색과 가장 닮은 칸을 고른다
+      if (tip.x >= CLAMP_X) return {row: k0 + row, cols: [3, 4, 5, 6], sig: colorSig(D, W, tip.x + 3, tip.y + 3, 56, 56)};
+      return col >= 0 && col < COLS ? {row: k0 + row, col} : null;
+    };
+    if (k == null && tip) return {...totals(), note, hover: hoverAt(curK), tip: true}; // 가려서 위치를 못 맞추면 수량은 그대로
+    if (k == null) { if (R.length) note = '가방 위치를 맞추지 못해 새로 읽었습니다.'; R = []; k = 0; want.clear(); }
+    if (k < 0) want = new Map([...want].map(([p, it]) => { const [r, c] = p.split(',').map(Number); return [(r - k) + ',' + c, it]; }));
+    while (k < 0) { R.unshift(null); k++; }
+    for (let r = 0; r < ROWS; r++) {
+      const old = R[k + r], row = V[r].map((c, i) => {
+        if (c.hid) return old && old[i] ? old[i] : {hid: true};
+        // 가려져서 숫자를 못 읽은 칸은 전에 읽은 값을 그대로 둔다
+        if (!c.empty && c.n == null && old && old[i] && !old[i].empty && old[i].n != null) return old[i];
+        if (c.f) c.img = thumb(c);
+        delete c.src; return c;
+      });
+      R[k + r] = row;
+    }
+    R = R.filter(Boolean); curK = Math.max(0, k);
+    for (const [p, item] of want) { const [r, c] = p.split(',').map(Number), x = R[r] && R[r][c]; if (x && x.f) { want.delete(p); if (who(x.f) !== item) learn(x.f, item); } }
+    return {...totals(), note, hover: hoverAt(curK), tip: !!tip};
+  }
+  function thumb(c){
+    const t = document.createElement('canvas'); t.width = 42; t.height = 42;
+    t.getContext('2d').drawImage(c.src, c.x0, c.y0, 42, 42, 0, 0, 42, 42);
+    return t.toDataURL();
+  }
+  function totals(){
+    const sum = new Map(), list = []; unknown = [];
+    for (const row of R) for (const c of row) {
+      if (c.empty || c.n == null || !c.f) continue;
+      const it = who(c.f);
+      const same = list.find(x => dist(x.f, c.f) < 3); if (same) same.n += c.n; else list.push({f: c.f, img: c.img, item: it || '', n: c.n, isNew: it === undefined});
+      if (it === undefined) { const u = unknown.find(u => dist(u.f, c.f) < 3); if (u) u.n += c.n; else unknown.push({f: c.f, img: c.img, n: c.n}); }
+      else if (it) sum.set(it, (sum.get(it) || 0) + c.n);
+    }
+    return {inventory: [...sum].map(([item, count]) => ({name: item, item, count, sure: true})), unknown, list, rows: R.length};
+  }
+  function learn(f, item){
+    icons = icons.filter(k => dist(k.f, f) >= 3);
+    icons.push({f, item}); saveIcons();
+    return totals();
+  }
+  // 설명 창에서 읽은 이름을 마우스가 올라간 가방 칸 그림에 붙인다. 바뀐 게 있으면 새 totals, 없으면 null
+  function nameHover(h, item){
+    if (h.cols) { // 칸을 정확히 모를 때: 이미 이 이름인 칸이 있으면 끝, 아니면 이름 없는 칸 중 색이 가장 닮은 칸 (뚜렷할 때만)
+      const cand = h.cols.map(i => R[h.row] && R[h.row][i]).filter(c => c && c.f && !c.empty);
+      if (cand.some(c => who(c.f) === item)) return null;
+      const free = cand.filter(c => who(c.f) === undefined).map(c => [c, sigDist(fSig(c.f), h.sig)]).sort((a, b) => a[1] - b[1]);
+      if (!free.length || (free.length > 1 && free[0][1] > free[1][1] * 0.7)) return null;
+      return learn(free[0][0].f, item);
+    }
+    const c = R[h.row] && R[h.row][h.col]; if (!c || c.empty || !c.f) { want.set(h.row + ',' + h.col, item); return null; }
+    const cur = who(c.f);
+    if (cur === item) { pend = null; return null; }
+    if (cur && cur !== item) { // 이미 다른 이름이면 같은 결과를 두 번 본 뒤에만 바꾼다
+      const key = h.row + ',' + h.col + ',' + item;
+      if (pend !== key) { pend = key; return null; }
+    }
+    pend = null; return learn(c.f, item);
+  }
+  return {read, learn, totals, nameHover, origin: () => last && {x: last.x + GX, y: last.y + GY}, reset(){ R = []; unknown = []; last = null; want.clear(); }, known: () => icons.length,
+    forget(){ icons = []; saveIcons(); }};
+})();
