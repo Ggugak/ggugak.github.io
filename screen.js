@@ -63,7 +63,8 @@ function searched(m){
     const q = flat(s); if (!q || !m.rows.every(r => flat(r.name).includes(q))) continue;
     // 이름을 끝까지 적었으면 그 물품만, 일부만 적었으면 검색에 나온 물품 모두
     const whole = App.items().some(x => flat(x) === q) || m.rows.some(r => flat(r.name) === q);
-    return whole ? m.rows.filter(r => flat(r.name) === q) : m.rows;
+    // 이름은 우리 목록의 이름으로 바꾼다. 검색 칸과 목록에서 똑같이 읽힌 이름은 드랍표에 없어도 새 아이템으로 받는다
+    return (whole ? m.rows.filter(r => flat(r.name) === q) : m.rows).map(r => ({...r, name: App.resolve(r.name, whole) || r.name}));
   }
   return [];
 }
@@ -101,13 +102,14 @@ async function readNow(force){
     // 설명 창 가격: 노란 "판매가격" 줄이 있을 때만 글자 읽기
     if (window.Recognizer) {
       const res = await Recognizer.read(c, {items: App.items(), hint: App.selectedItems()});
+      for (const x of res.shop) if (x.item && x.sure !== false) x.item = App.resolve(x.item, x.notInList && x.exact) || x.item; // 띄어쓰기만 다른 이름은 우리 이름으로, 드랍표에 없는 이름은 새로 더함
       if (res.noPrice?.length) parts.push(res.noPrice.join(', ') + ': 마을마다 가격이 다른 물건입니다. 물품취급 마을 창을 열면 가격이 들어갑니다');
       if (res.shop.length) { App.applyResult({shop: res.shop}); parts.push(`가격 ${res.shop.map(x => (x.item || x.name) + ' ' + x.price.toLocaleString('ko-KR') + '냥').join(', ')}`); }
       // 가방에서 Shift 설명 창을 띄운 경우: 그 칸 그림에 아이템 이름을 자동으로 붙이고 수량을 계산기에 넣는다
-      const goods = (res.goods || []).find(x => App.items().includes(x)); if (goods) lastGoods = {item: goods, at: Date.now(), hover: bag?.hover};
+      const goods = (res.goods || []).map(x => App.resolve(x.item, x.exact)).find(Boolean); if (goods) lastGoods = {item: goods, at: Date.now(), hover: bag?.hover};
       if (goods) { const p = Prices.info(goods); App.applyResult({shop: [{name: goods, item: goods, kind: 'goods', price: 0, sure: true, ...(p && !App.hasRow(goods) ? {price: p.base, place: p.place, gameDate: p.gameDate} : {})}]}); } // 무기도 가격 표에 보이게 (가격은 마을 창을 열면)
       let hit = res.shop.find(x => x.item && x.sure !== false && App.items().includes(x.item)) || (goods && {item: goods});
-      if (!hit && bag?.hover && bag.tipAt) { const item = await Recognizer.tipName(c, bag.tipAt, {items: App.items()}); if (item) hit = {item}; } // Shift 없이 마우스만 올려도 이름은 나온다
+      if (!hit && bag?.hover && bag.tipAt) { const item = await Recognizer.tipName(c, bag.tipAt, {items: App.items(), resolve: App.resolve}); if (item) hit = {item}; } // Shift 없이 마우스만 올려도 이름은 나온다
       if (bag?.hover && hit) {
         const t = Bag.nameHover(bag.hover, hit.item);
         if (t) { if (t.was && !t.inventory.some(x => x.item === t.was)) App.clearToday(t.was); bag = {...bag, ...t}; const r = App.applyResult({inventory: t.inventory}); drawBag(bag, hit.item); parts.push(`가방 그림에 "${hit.item}" 이름을 붙였습니다` + (r.inv ? ` (수량 ${r.inv}개 반영)` : '')); }
@@ -152,7 +154,7 @@ function drawBag(b, named){
 window.ScreenRead = {restart(){ window.Bag?.reset(); bagView = null; editing.clear(); bagKey = ''; list = null; lastGoods = null; yuk.clear(); lastSig = ''; $('bagBox').innerHTML = '<p class="muted">가방을 열면 여기에 아이템이 나옵니다.</p>'; }};
 function saveBagName(card){
   if (!bagView) return;
-  const i = +card.dataset.u, u = bagView.list[i], inp = card.querySelector('input'), name = inp.value.trim();
+  const i = +card.dataset.u, u = bagView.list[i], inp = card.querySelector('input'), name = App.resolve(inp.value.trim()) || inp.value.trim();
   if (!App.items().includes(name)) { msg('목록에 있는 아이템 이름을 검색해서 골라 주세요.', true); inp.focus(); return; }
   editing.delete(i); inp.blur();
   if (name === u.item) { drawBag(bagView); return; }

@@ -275,3 +275,4 @@ table.main .pr:hover{background:var(--soft)}
 .srv select{padding:6px 10px;font-size:14px}
 .pr .place{display:block;font-size:11px;font-weight:600;color:var(--sub)}
 .live{font-size:13px;font-weight:700;color:var(--good)}
+.captbl .why{display:block;font-size:11px;font-weight:600;white-space:normal}

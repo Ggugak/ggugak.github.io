@@ -20,7 +20,7 @@ window.Recognizer = (() => {
   }
   async function loadGlyphs(items){
     if (index && index.items === items) return;
-    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191350').then(r => r.json()).then(raw => {
+    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191404').then(r => r.json()).then(raw => {
       // 글자마다 12줄: 온각 3자리 16진수, 반각(영문·숫자) 2자리
       const out = {}, full = new Map(), halfM = new Map();
       for (const [ch, h] of Object.entries(raw)) {
@@ -181,7 +181,7 @@ window.Recognizer = (() => {
   // ---------- 사용자가 확인한 이름 기억 (목록과 게임 이름이 다를 때 대비) ----------
   const MEM = 'gersang-calc-names-v1';
   let mem = {names: {}};
-  try { Object.assign(mem, JSON.parse(localStorage.getItem(MEM) || '{}')); } catch (e) {}
+  try { Object.assign(mem, JSON.parse(localStorage.getItem(MEM) || '{}')); for (const k in mem.names) mem.names[k] = baseName(mem.names[k]); } catch (e) {}
   const saveMem = () => { try { localStorage.setItem(MEM, JSON.stringify(mem)); } catch (e) {} };
   function hash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return s.length.toString(36) + h.toString(36); }
   function remember(key, item){ if (key && item) { mem.names[key] = item; saveMem(); } }
@@ -201,7 +201,7 @@ window.Recognizer = (() => {
     const grow = d => { let e = cx, gap = 0; for (let x = cx; x >= xa && x <= xb; x += d) if (ink(x)) { e = x; gap = 0; } else if (++gap > 12) break; return e; };
     const l = {x0: grow(-1), x1: grow(1), y0: Math.max(0, y0 - 1), y1: y1 + 1};
     const f = await nameOf(canvas, D, W, l, {...opt, stage: 'decode'});
-    return f && f.item && f.sure !== false && opt.items.includes(f.item) ? f.item : null;
+    const it = f && f.item && f.sure !== false ? (opt.resolve ? opt.resolve(f.item) : f.item) : ''; return opt.items.includes(it) ? it : null;
   }
 
   // 게임 창 자체의 글자 (설명 창 위쪽에 있어도 이름이 아님)
@@ -227,7 +227,7 @@ window.Recognizer = (() => {
       const t = tight(grid(D, W, l.x0, l.x1, l.y0, l.y1, MASK[m])); const r = decode(t);
       if (r && /[가-힣]/.test(r.text) && !UI_WORDS.test(r.text)) {
         const inList = opt.items.includes(r.text);
-        return {name: r.text, item: r.text, sure: r.bad <= 2, notInList: !inList, key: hash(t.join('|'))};
+        return {name: r.text, item: r.text, sure: r.bad <= 2, exact: r.bad === 0, notInList: !inList, key: hash(t.join('|'))};
       }
     }
     if (opt.stage !== 'ocr') return null;
@@ -258,7 +258,7 @@ window.Recognizer = (() => {
   // 이 창의 줄은 다른 창(굴림체 12점)과 달리 굴림 11점이고 글자마다 폭이 다르다 → 전용 글자 모양(glyphs11.json)으로 읽는다
   let G11 = null, loading11 = null;
   async function load11(){
-    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191350').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
+    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191404').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
       const all = Object.entries(raw).map(([ch, [w, h]]) => ({ch, w, cols: Array.from({length: w}, (_, x) => { let v = 0; for (let y = 0; y < 13; y++) if (parseInt(h.slice(y*4, y*4+4), 16) >> (15 - x) & 1) v |= 1 << y; return v; })}));
       return {num: all.filter(g => /[\d,]/.test(g.ch)), date: all.filter(g => /[\d\-: ]/.test(g.ch)), all};
     }).catch(e => { loading11 = null; throw e; }));
@@ -366,11 +366,11 @@ window.Recognizer = (() => {
       if (pt && /판매/.test(pt.text)) { const m = pt.text.match(/([\d,]+)\s*냥/); if (m) price = +m[1].replace(/,/g, ''); }
       if (price == null && !(pt && /물품취급/.test(pt.text))) price = readPrice(D, W, H, b);
       if (!(price > 0)) {
-        if (pt && /물품취급/.test(pt.text)) { const f = await findName(canvas, D, W, b, {...opt, noOcr: true}); if (f) { noPrice.push(f.name); if (f.item && f.sure !== false) goods.push(f.item); } }
+        if (pt && /물품취급/.test(pt.text)) { const f = await findName(canvas, D, W, b, {...opt, noOcr: true}); if (f) { noPrice.push(f.name); if (f.item && f.sure !== false) goods.push({item: f.item, exact: f.exact}); } }
         continue;
       }
       const found = await findName(canvas, D, W, b, opt);
-      if (found) shop.push({name: found.name, item: found.item, price, sure: found.sure, key: found.key, notInList: found.notInList});
+      if (found) shop.push({name: found.name, item: found.item, price, sure: found.sure, key: found.key, notInList: found.notInList, exact: found.exact});
     }
     return {shop, inventory: [], noPrice, goods, village, market}; // goods = 물품취급 마을이 있는 물건(무기 등)의 이름
   }
