@@ -26,6 +26,9 @@ window.Bag = (() => {
   const KEY = 'gersang-calc-icons-v1';
   let icons = []; // [{f: 요약값, item: 이름 ('' = 무시)}]
   try { icons = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
+  // 처음부터 아는 그림 (icons.json: {이름: 요약값 162개를 base64로}). 사용자가 붙인 이름이 먼저다
+  let builtin = [];
+  fetch('icons.json?v=202612191326').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
   const saveIcons = () => { try { localStorage.setItem(KEY, JSON.stringify(icons)); } catch (e) {} };
 
   let last = null;          // 마지막으로 찾은 탭 그림 위치
@@ -112,7 +115,17 @@ window.Bag = (() => {
     return {f, n: readCount(D, W, x0, y0), x0, y0, src};
   }
   const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
-  function who(f){ let best = 3, it; for (const k of icons) { const d = dist(f, k.f); if (d < best) { best = d; it = k.item; } } return it; } // undefined = 모름
+  function who(f){ let best = 3, it; for (const list of [icons, builtin]) { for (const k of list) { const d = dist(f, k.f); if (d < best) { best = d; it = k.item; } } if (it !== undefined) break; } return it; } // undefined = 모름
+
+  // 다 없어진 아이템: 보이던 칸에서 사라지고 3초 넘게 다른 칸에도 없으면 한 번만 0개로 알린다 (마우스로 잠깐 집어 든 것과 구분)
+  const missing = new Map(); // 아이템 → 처음 안 보인 시각
+  const present = () => { const s = new Set(); for (const row of R) if (row) for (const c of row) if (c && c.f) { const it = who(c.f); if (it) s.add(it); } return s; };
+  function soldOut(before){
+    const now = present(), t = Date.now(), out = [];
+    for (const it of before) if (!now.has(it) && !missing.has(it)) missing.set(it, t);
+    for (const [it, at] of missing) if (now.has(it)) missing.delete(it); else if (t - at >= 3000) { missing.delete(it); out.push({name: it, item: it, count: 0, sure: true}); }
+    return out;
+  }
 
   // 새로 본 8줄을 이어 붙인 줄들(R)의 어디에 놓을지: 그림이 같은 줄이 가장 많이 겹치는 위치
   function place(V){
@@ -151,8 +164,10 @@ window.Bag = (() => {
       if (tip.x >= CLAMP_X) return {row: k0 + row, cols: [3, 4, 5, 6], sig: colorSig(D, W, tip.x + 3, tip.y + 3, 56, 56)};
       return col >= 0 && col < COLS ? {row: k0 + row, col} : null;
     };
-    if (k == null && tip) return {...totals(), note, hover: hoverAt(curK), tip: true, sel}; // 가려서 위치를 못 맞추면 수량은 그대로
-    if (k == null) { if (R.length) note = '가방 위치를 맞추지 못해 새로 읽었습니다.'; R = []; k = 0; want.clear(); }
+    const tipAt = tip ? {x: tip.x, y: tip.y} : null;
+    if (k == null && tip) return {...totals(), note, hover: hoverAt(curK), tip: true, tipAt, sel}; // 가려서 위치를 못 맞추면 수량은 그대로
+    if (k == null) { if (R.length) note = '가방 위치를 맞추지 못해 새로 읽었습니다.'; R = []; k = 0; want.clear(); missing.clear(); }
+    const before = present();
     if (k < 0) want = new Map([...want].map(([p, it]) => { const [r, c] = p.split(',').map(Number); return [(r - k) + ',' + c, it]; }));
     while (k < 0) { R.unshift(null); k++; }
     for (let r = 0; r < ROWS; r++) {
@@ -167,7 +182,8 @@ window.Bag = (() => {
     }
     R = R.filter(Boolean); curK = Math.max(0, k);
     for (const [p, item] of want) { const [r, c] = p.split(',').map(Number), x = R[r] && R[r][c]; if (x && x.f) { want.delete(p); if (who(x.f) !== item) learn(x.f, item); } }
-    return {...totals(), note, hover: hoverAt(curK), tip: !!tip, sel};
+    const t = totals(); t.inventory.push(...soldOut(before));
+    return {...t, note, hover: hoverAt(curK), tip: !!tip, tipAt, sel};
   }
   function thumb(c){
     const t = document.createElement('canvas'); t.width = 42; t.height = 42;
@@ -215,6 +231,6 @@ window.Bag = (() => {
     const best = h.cols.map(i => [i, R[h.row] && R[h.row][i]]).filter(([, c]) => c && c.f && !c.empty).map(([i, c]) => [i, sigDist(fSig(c.f), h.sig)]).sort((a, b) => a[1] - b[1])[0];
     return !!best && best[0] === sel.col;
   }
-  return {read, learn, totals, nameHover, isHovered, origin: () => last && {x: last.x + GX, y: last.y + GY}, reset(){ R = []; unknown = []; last = null; want.clear(); }, known: () => icons.length,
+  return {read, learn, totals, nameHover, isHovered, origin: () => last && {x: last.x + GX, y: last.y + GY}, reset(){ R = []; unknown = []; last = null; want.clear(); missing.clear(); }, known: () => icons.length,
     forget(){ icons = []; saveIcons(); }};
 })();

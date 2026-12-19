@@ -274,8 +274,8 @@ setTheme(document.documentElement.dataset.theme || 'dark');
 // ---------- 시작 ----------
 $('date').value = today();
 drawSel();
-fetch('groups.json?v=202612191314').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612191314').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612191326').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612191326').then(r => r.json()).then(data => {
   ITEMS = data.items; MON = new Map(data.monsters); NORM = new Map(ITEMS.map(it => [norm(it), it]));
   $('allItems').innerHTML = ITEMS.map(it => `<option value="${esc(it)}">`).join('');
   drawList(); drawTable();

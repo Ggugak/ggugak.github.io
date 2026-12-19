@@ -95,7 +95,8 @@ async function readNow(force){
       // 가방에서 Shift 설명 창을 띄운 경우: 그 칸 그림에 아이템 이름을 자동으로 붙이고 수량을 계산기에 넣는다
       const goods = (res.goods || []).find(x => App.items().includes(x)); if (goods) lastGoods = {item: goods, at: Date.now(), hover: bag?.hover};
       if (goods) { const p = Prices.info(goods); App.applyResult({shop: [{name: goods, item: goods, kind: 'goods', price: 0, sure: true, ...(p && !App.hasRow(goods) ? {price: p.base, place: p.place, gameDate: p.gameDate} : {})}]}); } // 무기도 가격 표에 보이게 (가격은 마을 창을 열면)
-      const hit = res.shop.find(x => x.item && x.sure !== false && App.items().includes(x.item)) || (goods && {item: goods});
+      let hit = res.shop.find(x => x.item && x.sure !== false && App.items().includes(x.item)) || (goods && {item: goods});
+      if (!hit && bag?.hover && bag.tipAt) { const item = await Recognizer.tipName(c, bag.tipAt, {items: App.items()}); if (item) hit = {item}; } // Shift 없이 마우스만 올려도 이름은 나온다
       if (bag?.hover && hit) {
         const t = Bag.nameHover(bag.hover, hit.item);
         if (t) { bag = {...bag, ...t}; const r = App.applyResult({inventory: t.inventory}); drawBag(bag, hit.item); parts.push(`가방 그림에 "${hit.item}" 이름을 붙였습니다` + (r.inv ? ` (수량 ${r.inv}개 반영)` : '')); }
@@ -126,7 +127,7 @@ function drawBag(b, named){
   if (key === bagKey && box.querySelector('.baglist')) return;
   bagKey = key;
   const top = box.querySelector('.baglist')?.scrollTop || 0;
-  box.innerHTML = `<p class="muted" style="margin:0 0 8px">Shift를 누른 채 아이템에 마우스를 올리면 이름이 자동으로 저장됩니다.${todo ? ` 못 읽은 것 ${todo}개는 검색해서 저장해 주세요.` : ''}</p>
+  box.innerHTML = `<p class="muted" style="margin:0 0 8px">수량은 가방만 열어 두면 계속 반영됩니다.${todo ? ` 이름 모르는 ${todo}개는 마우스를 한 번 올리거나 검색해서 저장해 주세요. 그다음부터는 자동입니다.` : ''}</p>
     <div class="baglist">${b.list.map((u, i) => {
       const edit = !u.item || editing.has(i);
       return `<div class="bagrow${edit ? ' new' : ''}${fresh.has(u.item) ? ' got' : ''}" data-u="${i}">

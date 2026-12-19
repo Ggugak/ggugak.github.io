@@ -20,7 +20,7 @@ window.Recognizer = (() => {
   }
   async function loadGlyphs(items){
     if (index && index.items === items) return;
-    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191314').then(r => r.json()).then(raw => {
+    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191326').then(r => r.json()).then(raw => {
       // 글자마다 12줄: 온각 3자리 16진수, 반각(영문·숫자) 2자리
       const out = {}, full = new Map(), halfM = new Map();
       for (const [ch, h] of Object.entries(raw)) {
@@ -186,6 +186,24 @@ window.Recognizer = (() => {
   function hash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return s.length.toString(36) + h.toString(36); }
   function remember(key, item){ if (key && item) { mem.names[key] = item; saveMem(); } }
 
+  // Shift 없이 마우스만 올린 설명 창: 가격은 없지만 큰 그림 틀(at) 바로 아래에 이름이 있다. 드랍표에 있는 이름과 확실히 맞을 때만 돌려준다
+  async function tipName(canvas, at, opt){
+    const W = canvas.width, H = canvas.height, cx = at.x + 31; if (at.y + 104 >= H) return null;
+    const D = canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data; await loadGlyphs(opt.items);
+    const on = (x, y) => MASK.bright(D, (y * W + x) * 4), xa = Math.max(0, cx - 150), xb = Math.min(W - 1, cx + 150);
+    let y0 = -1, y1 = -1;
+    for (let y = at.y + 66; y <= at.y + 103; y++) {
+      let n = 0; for (let x = Math.max(0, cx - 30); x < Math.min(W, cx + 30); x++) if (on(x, y)) n++;
+      if (n >= 2) { if (y0 < 0) y0 = y; y1 = y; } else if (y0 >= 0 && y - y1 > 2) { if (y1 - y0 >= 6) break; y0 = -1; }
+    }
+    if (y0 < 0 || y1 - y0 < 6 || y1 - y0 > 14) return null;
+    const ink = x => { for (let y = y0; y <= y1; y++) if (on(x, y)) return true; return false; };
+    const grow = d => { let e = cx, gap = 0; for (let x = cx; x >= xa && x <= xb; x += d) if (ink(x)) { e = x; gap = 0; } else if (++gap > 12) break; return e; };
+    const l = {x0: grow(-1), x1: grow(1), y0: Math.max(0, y0 - 1), y1: y1 + 1};
+    const f = await nameOf(canvas, D, W, l, {...opt, stage: 'decode'});
+    return f && f.item && f.sure !== false && opt.items.includes(f.item) ? f.item : null;
+  }
+
   // 게임 창 자체의 글자 (설명 창 위쪽에 있어도 이름이 아님)
   const UI_WORDS = /^(가방|주머니|창닫기|공정|전투모드|거래허용|일반|상단|파티|설명|설정)$/;
   // 가격 줄 위 글줄들에서 이름 찾기: 1) 드랍표 이름과 그대로 같은 줄  2) 가까운 줄을 글자 하나씩 읽기  3) 글자 읽기 도구
@@ -240,7 +258,7 @@ window.Recognizer = (() => {
   // 이 창의 줄은 다른 창(굴림체 12점)과 달리 굴림 11점이고 글자마다 폭이 다르다 → 전용 글자 모양(glyphs11.json)으로 읽는다
   let G11 = null, loading11 = null;
   async function load11(){
-    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191314').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
+    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191326').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
       const all = Object.entries(raw).map(([ch, [w, h]]) => ({ch, w, cols: Array.from({length: w}, (_, x) => { let v = 0; for (let y = 0; y < 13; y++) if (parseInt(h.slice(y*4, y*4+4), 16) >> (15 - x) & 1) v |= 1 << y; return v; })}));
       return {num: all.filter(g => /[\d,]/.test(g.ch)), date: all.filter(g => /[\d\-: ]/.test(g.ch)), all};
     }).catch(e => { loading11 = null; throw e; }));
@@ -349,7 +367,7 @@ window.Recognizer = (() => {
     }
     return {shop, inventory: [], noPrice, goods, village, market}; // goods = 물품취급 마을이 있는 물건(무기 등)의 이름
   }
-  return {read, remember, matchName, forget(){ mem = {names: {}}; saveMem(); },
+  return {read, tipName, remember, matchName, forget(){ mem = {names: {}}; saveMem(); },
     // 시험용
     _test: {decode11, load11, g11: () => G11, readVillage, readMarket, decode, grid, render, tight, lookup, loadGlyphs, yellowBoxes, readPrice, MASK, textLines: (c, b) => textLines(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, c.width, b)}};
 })();
