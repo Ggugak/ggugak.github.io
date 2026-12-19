@@ -4,9 +4,9 @@
 // 드랍 자료에만 붙어 있는 "(솔로사냥)"은 게임 속 이름이 아니라서 뗀다. 예전에 그 이름으로 저장된 기록도 옮긴다
 window.baseName = s => s.replace(/\s*\(솔로사냥\)$/, '');
 window.Prices = (() => {
-  // 값이 정해진 아이템 (사용자 지정 2026-12-19: 오래된 유물지도 260만, 속성 구분 없이). 상재는 붙지 않는다. 직접 넣은 가격이 있으면 그 값이 먼저
-  const FIXED = [['오래된유물지도', 2600000]];
-  const fixed = it => (FIXED.find(([n]) => it && it.normalize('NFKC').replace(/\s+/g, '').startsWith(n)) || [])[1] || 0;
+  // 값이 정해진 아이템 (사용자 지정 2026-12-19: 유물지도 260만, 속성·거래불가 구분 없이). 상재는 붙지 않는다. 직접 넣은 가격이 있으면 그 값이 먼저
+  const FIXED = [['유물지도', 2600000]];
+  const fixed = it => (FIXED.find(([n]) => it && it.normalize('NFKC').replace(/\s+/g, '').includes(n)) || [])[1] || 0;
   const rename = m => { for (const k of Object.keys(m)) { const b = baseName(k); if (b !== k) { m[b] ||= m[k]; delete m[k]; } } return m; };
   const KEY = 'gersang-calc-prices-v1';
   let map = {};            // {아이템: {base, n, at, place, gameDate}}  place: 물품취급 마을에서 읽었으면 그 마을

@@ -20,7 +20,7 @@ window.Recognizer = (() => {
   }
   async function loadGlyphs(items){
     if (index && index.items === items) return;
-    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191418').then(r => r.json()).then(raw => {
+    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191430').then(r => r.json()).then(raw => {
       // 글자마다 12줄: 온각 3자리 16진수, 반각(영문·숫자) 2자리
       const out = {}, full = new Map(), halfM = new Map();
       for (const [ch, h] of Object.entries(raw)) {
@@ -186,10 +186,9 @@ window.Recognizer = (() => {
   function hash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return s.length.toString(36) + h.toString(36); }
   function remember(key, item){ if (key && item) { mem.names[key] = item; saveMem(); } }
 
-  // Shift 없이 마우스만 올린 설명 창: 가격은 없지만 큰 그림 틀(at) 바로 아래에 이름이 있다. 드랍표에 있는 이름과 확실히 맞을 때만 돌려준다
-  async function tipName(canvas, at, opt){
+  // 이름은 늘 큰 그림 틀(at) 바로 아래 가운데에 있다 (Shift를 눌러도, 안 눌러도)
+  async function tipLine(canvas, D, at, opt){
     const W = canvas.width, H = canvas.height, cx = at.x + 31; if (at.y + 104 >= H) return null;
-    const D = canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data; await loadGlyphs(opt.items);
     const on = (x, y) => MASK.bright(D, (y * W + x) * 4), xa = Math.max(0, cx - 150), xb = Math.min(W - 1, cx + 150);
     let y0 = -1, y1 = -1;
     for (let y = at.y + 66; y <= at.y + 103; y++) {
@@ -200,17 +199,26 @@ window.Recognizer = (() => {
     const ink = x => { for (let y = y0; y <= y1; y++) if (on(x, y)) return true; return false; };
     const grow = d => { let e = cx, gap = 0; for (let x = cx; x >= xa && x <= xb; x += d) if (ink(x)) { e = x; gap = 0; } else if (++gap > 12) break; return e; };
     const l = {x0: grow(-1), x1: grow(1), y0: Math.max(0, y0 - 1), y1: y1 + 1};
-    const f = await nameOf(canvas, D, W, l, {...opt, stage: 'decode'});
+    return nameOf(canvas, D, W, l, {...opt, stage: 'decode'});
+  }
+  // Shift 없이 마우스만 올린 설명 창: 가격은 없고 이름만 있다. 우리 목록에 있는 이름과 확실히 맞을 때만 돌려준다
+  async function tipName(canvas, at, opt){
+    const D = canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, canvas.width, canvas.height).data; await loadGlyphs(opt.items);
+    const f = await tipLine(canvas, D, at, opt);
     const it = f && f.item && f.sure !== false ? (opt.resolve ? opt.resolve(f.item) : f.item) : ''; return opt.items.includes(it) ? it : null;
   }
 
   // 게임 창 자체의 글자 (설명 창 위쪽에 있어도 이름이 아님)
   const UI_WORDS = /^(가방|주머니|창닫기|공정|전투모드|거래허용|일반|상단|파티|설명|설정)$/;
   // 가격 줄 위 글줄들에서 이름 찾기: 1) 드랍표 이름과 그대로 같은 줄  2) 가까운 줄을 글자 하나씩 읽기  3) 글자 읽기 도구
+  // 설명 창의 큰 그림을 찾았으면 그 아래 한 줄만 이름으로 본다. 근처 글줄을 다 보면 설명 문장이 이름으로 들어간다
+  const SENTENCE = /[.,!?]$|다$|요$|( \S+){4}/;
   async function findName(canvas, D, W, b, opt){
+    const own = opt.tipAt && await tipLine(canvas, D, opt.tipAt, opt); if (own) return own;
     const lines = textLines(D, W, b).slice(-12), near = lines.filter(l => b.y0 - l.y0 < 220);
     for (const l of lines) { const f = await nameOf(canvas, D, W, l, {...opt, stage: 'list'}); if (f) return f; }
-    for (const l of near) { const f = await nameOf(canvas, D, W, l, {...opt, stage: 'decode'}); if (f) return f; }
+    if (opt.tipAt) return null;
+    for (const l of near) { const f = await nameOf(canvas, D, W, l, {...opt, stage: 'decode'}); if (f && !(f.notInList && SENTENCE.test(f.item))) return f && {...f, exact: false}; }
     if (opt.noOcr) return null;
     for (const l of near.slice(0, 3)) { const f = await nameOf(canvas, D, W, l, {...opt, stage: 'ocr'}); if (f) return f; }
     return null;
@@ -258,7 +266,7 @@ window.Recognizer = (() => {
   // 이 창의 줄은 다른 창(굴림체 12점)과 달리 굴림 11점이고 글자마다 폭이 다르다 → 전용 글자 모양(glyphs11.json)으로 읽는다
   let G11 = null, loading11 = null;
   async function load11(){
-    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191418').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
+    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191430').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
       const all = Object.entries(raw).map(([ch, [w, h]]) => ({ch, w, cols: Array.from({length: w}, (_, x) => { let v = 0; for (let y = 0; y < 13; y++) if (parseInt(h.slice(y*4, y*4+4), 16) >> (15 - x) & 1) v |= 1 << y; return v; })}));
       return {num: all.filter(g => /[\d,]/.test(g.ch)), date: all.filter(g => /[\d\-: ]/.test(g.ch)), all};
     }).catch(e => { loading11 = null; throw e; }));

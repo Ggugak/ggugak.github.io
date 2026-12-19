@@ -11,7 +11,7 @@ const S = {days: {}, selected: [], sangjae: false};
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 // 드랍 자료에 없어도 처음부터 아는 아이템 (雷는 드랍 자료와 같은 글자 U+F949)
-const MORE_ITEMS = ['', '(水)', '(火)', '(\uF949)', '(風)'].map(e => '오래된 유물지도' + e);
+const MAPS = ['', '(水)', '(火)', '(\uF949)', '(風)'].map(e => '오래된 유물지도' + e), MAP_DROPS = MAPS.map(n => n + '(거래불가)'), MORE_ITEMS = [...MAPS, ...MAP_DROPS];
 let ITEMS = [], MON = new Map(), NORM = new Map();
 
 // ---------- 몬스터 목록 ----------
@@ -192,8 +192,15 @@ const norm = s => s.normalize('NFKC').replace(/\s+/g, '').replace(/[［\[]/g, '[
 const match = name => NORM.get(norm(name)) || ITEMS.find(it => norm(it).includes(norm(name)) || norm(name).includes(norm(it))) || '';
 const toBase = p => p; // 설명 창 가격은 상재가 붙지 않은 기본가
 // 읽은 이름 → 우리 목록의 이름 (띄어쓰기·괄호 모양이 달라도). 목록에 없는 이름은, 점 하나 안 틀리고 읽혔을 때만(add) 새 아이템으로 더한다
+// 유물지도는 속성·거래불가를 적는 순서나 띄어쓰기가 달라도 같은 것으로 본다
+function mapName(name){
+  const t = norm(name); if (!t.includes('유물지도')) return name;
+  const e = (t.match(/[水火雷風]/) || [''])[0].replace('雷', '\uF949');
+  return '오래된 유물지도' + (e && `(${e})`) + (t.includes('거래불가') ? '(거래불가)' : '');
+}
 function resolve(name, add){
   if (!name || !ITEMS.length) return '';
+  name = mapName(name);
   const hit = NORM.get(norm(name)); if (hit) return hit;
   if (!add || name.length > 30 || !/[가-힣]{2}/.test(name)) return '';
   (S.extra ||= []).push(name); save(); addItems([name]); return name;
@@ -202,6 +209,18 @@ function addItems(list){
   list = list.filter(it => !NORM.has(norm(it))); if (!list.length) return;
   ITEMS = [...ITEMS, ...list]; for (const it of list) NORM.set(norm(it), it);
   $('allItems').insertAdjacentHTML('beforeend', list.map(it => `<option value="${esc(it)}">`).join(''));
+}
+// 2026-12-19 잠깐 동안 설명 문장이 새 아이템 이름으로 들어간 적이 있어, 그때 더해진 이름을 한 번만 모두 비운다 (진짜 이름은 다시 보면 들어온다)
+if (!S.extraFixed) {
+  const bad = new Set((S.extra || []).filter(n => mapName(n) === n && !n.includes('유물지도'))), drop = (key, f) => { try { const v = JSON.parse(localStorage.getItem(key)); if (v) localStorage.setItem(key, JSON.stringify(f(v))); } catch (e) {} };
+  if (bad.size) {
+    for (const day of Object.values(S.days)) for (const n of bad) delete day[n];
+    for (const n of bad) { Prices.setMarket(n, 0); Prices.report(n, 0); }
+    drop('gersang-calc-icons-v2', l => l.filter(k => !bad.has(k.item)));
+    drop('gersang-calc-names-v1', m => ({...m, names: Object.fromEntries(Object.entries(m.names || {}).filter(([, n]) => !bad.has(n)))}));
+  }
+  drop('gersang-calc-icons-v2', l => l.map(k => ({...k, item: mapName(k.item)})));
+  S.extra = []; S.extraFixed = 1; save();
 }
 let capRows = [], capSeq = 0, capLate = false, lastApply = null;
 function applyResult(res){
@@ -325,8 +344,8 @@ setTheme(document.documentElement.dataset.theme || 'dark');
 // ---------- 시작 ----------
 $('date').value = today();
 drawSel();
-fetch('groups.json?v=202612191418').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612191418').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612191430').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612191430').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));
@@ -335,9 +354,11 @@ fetch('drops.json?v=202612191418').then(r => r.json()).then(data => {
     const own = new Map(); for (const solo of [false, true]) for (const [i, r] of list) { const b = baseName(data.items[i]); if ((b !== data.items[i]) === solo && !own.has(at.get(b))) own.set(at.get(b), r); }
     return [m, [...own]];
   }));
-  for (const day of Object.values(S.days)) for (const it of Object.keys(day)) { const b = baseName(it); if (b !== it) { day[b] ||= day[it]; delete day[it]; } }
+  for (const day of Object.values(S.days)) for (const it of Object.keys(day)) { const b = mapName(baseName(it)); if (b !== it) { day[b] ||= day[it]; delete day[it]; } }
   $('allItems').innerHTML = ITEMS.map(it => `<option value="${esc(it)}">`).join('');
   addItems([...MORE_ITEMS, ...(S.extra || [])]);
+  // 유물지도는 모든 몬스터의 드랍 목록에 넣는다 (사용자 지정 2026-12-19). 확률은 모름
+  const maps = MAP_DROPS.map(n => [ITEMS.indexOf(n), null]); for (const list of MON.values()) list.push(...maps);
   drawList(); drawTable();
 }).catch(() => { $('mlist').innerHTML = '<p class="warn">드랍 자료를 불러오지 못했습니다. 새로고침해 주세요.</p>'; });
 
