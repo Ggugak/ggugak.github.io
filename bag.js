@@ -58,6 +58,21 @@ window.Bag = (() => {
     }
     return bb;
   }
+  // 눌러서 고른 칸 = 밝은 금색 테두리 (금색 정도 = 빨강 - 파랑: 고른 칸 약 140, 다른 칸 40 이하로 잼)
+  function selectedCell(D, W, H, ox, oy, skip){
+    const out = [];
+    for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+      if (skip(i, j)) continue;
+      let s = 0, n = 0; const x0 = ox + i * PITCH, y0 = oy + j * PITCH;
+      for (let k = 5; k < 38; k += 2) for (const [x, y, vx] of [[k, 0, 0], [k, 42, 0], [0, k, 1], [42, k, 1]]) {
+        let b = 0; for (let e = -2; e <= 2; e++) { const X = x0 + x + (vx ? e : 0), Y = y0 + y + (vx ? 0 : e); if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const q = (Y * W + X) * 4; b = Math.max(b, D[q] - D[q+2]); }
+        s += b; n++;
+      }
+      out.push({i, j, v: s / n});
+    }
+    out.sort((a, b) => b.v - a.v);
+    return out[0] && out[0].v > 85 && (!out[1] || out[0].v > out[1].v * 1.5) ? out[0] : null;
+  }
   let R = [];               // 이어 붙인 가방 줄들: [[{f, n, empty, img}] × 7]
   let unknown = [];         // 이름 모르는 그림: [{f, img, n}]
 
@@ -125,6 +140,8 @@ window.Bag = (() => {
     const hidden = (i, j) => cur && ox + (i + 1) * PITCH > cur.x && oy + (j + 1) * PITCH > cur.y && oy + j * PITCH < cur.y + 250; // 설명 창 높이 약 250
     const V = [];
     for (let j = 0; j < ROWS; j++) { const row = []; for (let i = 0; i < COLS; i++) row.push(hidden(i, j) ? {hid: true} : cellInfo(canvas, D, W, ox + i * PITCH, oy + j * PITCH)); V.push(row); }
+    const sc = selectedCell(D, W, H, ox, oy, hidden), sf = sc && V[sc.j][sc.i].f;
+    const sel = sf ? {f: sf, j: sc.j, col: sc.i, get row(){ return curK + sc.j; }, get item(){ return who(sf) || ''; }} : null; // 고른 칸의 아이템 이름 (모르면 '')
     let k = place(V), note = '';
     const hoverAt = k0 => {
       if (!cur) return null;
@@ -134,7 +151,7 @@ window.Bag = (() => {
       if (tip.x >= CLAMP_X) return {row: k0 + row, cols: [3, 4, 5, 6], sig: colorSig(D, W, tip.x + 3, tip.y + 3, 56, 56)};
       return col >= 0 && col < COLS ? {row: k0 + row, col} : null;
     };
-    if (k == null && tip) return {...totals(), note, hover: hoverAt(curK), tip: true}; // 가려서 위치를 못 맞추면 수량은 그대로
+    if (k == null && tip) return {...totals(), note, hover: hoverAt(curK), tip: true, sel}; // 가려서 위치를 못 맞추면 수량은 그대로
     if (k == null) { if (R.length) note = '가방 위치를 맞추지 못해 새로 읽었습니다.'; R = []; k = 0; want.clear(); }
     if (k < 0) want = new Map([...want].map(([p, it]) => { const [r, c] = p.split(',').map(Number); return [(r - k) + ',' + c, it]; }));
     while (k < 0) { R.unshift(null); k++; }
@@ -150,7 +167,7 @@ window.Bag = (() => {
     }
     R = R.filter(Boolean); curK = Math.max(0, k);
     for (const [p, item] of want) { const [r, c] = p.split(',').map(Number), x = R[r] && R[r][c]; if (x && x.f) { want.delete(p); if (who(x.f) !== item) learn(x.f, item); } }
-    return {...totals(), note, hover: hoverAt(curK), tip: !!tip};
+    return {...totals(), note, hover: hoverAt(curK), tip: !!tip, sel};
   }
   function thumb(c){
     const t = document.createElement('canvas'); t.width = 42; t.height = 42;
@@ -191,6 +208,13 @@ window.Bag = (() => {
     }
     pend = null; return learn(c.f, item);
   }
-  return {read, learn, totals, nameHover, origin: () => last && {x: last.x + GX, y: last.y + GY}, reset(){ R = []; unknown = []; last = null; want.clear(); }, known: () => icons.length,
+  // 고른 칸(sel)이 방금 설명 창을 띄운 칸(h)이 맞는지. 이미 이 이름이 붙은 칸이 있으면 아님, 칸이 애매하면 색이 가장 닮은 칸일 때만
+  function isHovered(h, sel, item){
+    if (!h || h.row !== sel.row || R.some(row => row.some(c => c && c.f && who(c.f) === item))) return false;
+    if (!h.cols) return h.col === sel.col;
+    const best = h.cols.map(i => [i, R[h.row] && R[h.row][i]]).filter(([, c]) => c && c.f && !c.empty).map(([i, c]) => [i, sigDist(fSig(c.f), h.sig)]).sort((a, b) => a[1] - b[1])[0];
+    return !!best && best[0] === sel.col;
+  }
+  return {read, learn, totals, nameHover, isHovered, origin: () => last && {x: last.x + GX, y: last.y + GY}, reset(){ R = []; unknown = []; last = null; want.clear(); }, known: () => icons.length,
     forget(){ icons = []; saveIcons(); }};
 })();

@@ -195,7 +195,7 @@ table.main td.l{min-width:170px}
 .captbl th,.captbl td,#capBox th{padding:9px 7px}
 .captbl th:first-child,.captbl td:first-child{padding-left:14px}
 .captbl th:last-child,.captbl td:last-child{padding-right:14px}
-.captbl input.n.p{width:72px}
+.captbl input.n.p{width:104px}
 .captbl th:first-child,.captbl td:first-child{padding-left:12px}
 
 /* 수량 제목: 다른 칸과 같은 바탕으로 (따로 튀지 않게) */
@@ -263,3 +263,15 @@ body{word-break:keep-all;overflow-wrap:break-word}
 .chip.mate{border-style:dashed;opacity:.9}
 .chip.mate small{font-size:11px;color:var(--gold);font-weight:700}
 .mlist button em{display:block;font-style:normal;font-size:12px;color:var(--sub);font-weight:400}
+/* 정산표 가격 칸: 눌러서 육의전 가격 넣기 */
+table.main .pr{background:none;border:0;font:inherit;cursor:pointer;padding:4px 8px;border-radius:8px}
+table.main .pr:hover{background:var(--soft)}
+.pr .tag,td[data-o=unit] .tag{white-space:nowrap}
+.mkedit{display:flex;flex-direction:column;align-items:stretch;gap:4px;font-weight:400}
+.mkedit input.n{width:100%;min-width:104px;font-size:14px}
+.mkedit input.bad{border-color:var(--bad)}
+.mkedit a{font-size:12px;color:var(--gold)}
+.mkedit small{font-size:11px;line-height:1.3}
+.srv select{padding:6px 10px;font-size:14px}
+.pr .place{display:block;font-size:11px;font-weight:600;color:var(--sub)}
+.live{font-size:13px;font-weight:700;color:var(--good)}

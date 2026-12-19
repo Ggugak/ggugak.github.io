@@ -67,14 +67,17 @@ function calc(it){
   const e = (S.days[$('date').value] || {})[it] || {}, ap = autoPrev(it);
   const prev = e.prev != null ? e.prev : (ap ?? 0), now = e.now != null ? e.now : null;
   const gain = now == null ? 0 : now - prev, base = Prices.get(it);
-  const unit = S.sangjae ? Math.round(base * 1.3) : base;
-  return {e, ap, now, gain, base, unit, money: gain > 0 ? gain * unit : 0};
+  const mk = Prices.market(it); // 육의전 가격이 있으면 그 값 그대로 (유저 거래라 상재가 붙지 않음)
+  const unit = mk ? mk.price : S.sangjae && !Prices.noSangjae(it) ? Math.round(base * 1.3) : base; // 무기(물품취급 마을)는 상재 없음
+  return {e, ap, now, gain, base, mk, unit, money: gain > 0 ? gain * unit : 0};
 }
 // 가방에서만 읽은 아이템(고른 몬스터 드랍표에 없음)을 표·합계에 넣을지
 const dropSet = () => new Set(S.selected.flatMap(m => (MON.get(m) || []).map(([i]) => ITEMS[i])));
 const counted = (it, ds) => S.showBag !== false || (ds || dropSet()).has(it);
+let redraw = false; // 육의전 가격을 넣는 중에 들어온 다시 그리기는 다 넣은 뒤로 미룬다
 function drawTable(){
   if (!MON.size) return;
+  if (document.querySelector('#tableBox .mkedit')) { redraw = true; return; }
   const agg = new Map(), d = $('date').value;
   for (const m of S.selected) for (const [ii, r] of (MON.get(m) || [])) { const it = ITEMS[ii]; if (!agg.has(it)) agg.set(it, []); agg.get(it).push([m, r]); }
   // 화면 공유(가방)로 수량이 들어온 아이템은 고른 몬스터의 드랍표에 없어도 표에 넣는다 (체크를 풀면 뺀다)
@@ -103,8 +106,12 @@ function refreshRow(tr){
     g.title = (c.now == null ? '오늘 수량 없음' : `전날 ${fmt(c.e.prev ?? c.ap ?? 0)}개 → 오늘 ${fmt(c.now)}개`) + ' · 눌러서 오늘 수량 고치기';
   }
   const s = tr.querySelector('.s');
-  s.innerHTML = c.base ? fmt(c.unit) : '<span class="muted">—</span>';
-  s.title = c.base ? `기본가 ${fmt(c.base)}냥${S.sangjae ? ' × 1.3' : ''}` + (info ? ` · ${new Date(info.at).toLocaleDateString('ko-KR')} 읽음` : '') : '화면 공유로 Shift 설명 창을 읽으면 들어갑니다';
+  if (!s.querySelector('.mkedit')) {
+    s.innerHTML = `<button class="pr">${c.unit ? fmt(c.unit) : '<span class="muted">—</span>'}${c.mk ? ' <span class="tag">육의전</span>' : info?.place ? `<small class="place">${esc(info.place)}</small>` : ''}</button>`;
+    const day = t => new Date(t).toLocaleDateString('ko-KR');
+    s.firstChild.title = (c.mk ? `육의전 ${fmt(c.mk.price)}냥 · ${day(c.mk.at)} ${c.mk.src === 'screen' ? '읽음' : '입력'} · 상재 없음${c.base ? ` (상점가 ${fmt(c.base)}냥)` : ''}`
+      : c.base ? `기본가 ${fmt(c.base)}냥${Prices.noSangjae(it) ? ' · 무기라 상재 없음' : S.sangjae ? ' × 1.3' : ''}` + (info?.place ? ` · 물품취급 마을 중 최고가: ${info.place} (게임 날짜 ${info.gameDate})` : '') + (info ? ` · ${day(info.at)} 읽음` : '') : '화면 공유로 Shift 설명 창을 읽으면 들어갑니다') + ' · 눌러서 육의전 가격 넣기';
+  }
   tr.querySelector('.m').textContent = c.money ? fmt(c.money) : '';
 }
 function refreshAll(){
@@ -116,7 +123,7 @@ function refreshAll(){
 function drawTotal(){
   const d = $('date').value; let t = 0, np = 0;
   const ds = dropSet();
-  for (const it of Object.keys(S.days[d] || {})) { if (!counted(it, ds)) continue; const c = calc(it); if (c.gain > 0) { if (!c.base) np++; t += c.money; } }
+  for (const it of Object.keys(S.days[d] || {})) { if (!counted(it, ds)) continue; const c = calc(it); if (c.gain > 0) { if (!c.unit) np++; t += c.money; } }
   $('total').textContent = fmt(t) + ' 냥';
   $('sumLab').textContent = (d === today() ? '오늘' : d) + ' 총 판매금액' + (S.sangjae ? ' (상재 포함)' : '') + (np ? ` · 가격 없는 아이템 ${np}개` : '');
   const pd = Object.keys(S.days).filter(x => x < d && Object.keys(S.days[x]).length).sort();
@@ -139,6 +146,36 @@ $('tableBox').addEventListener('click', ev => {
   inp.addEventListener('blur', () => done(!inp.dataset.x));
   inp.addEventListener('change', () => done(true));
 });
+// 가격 칸을 누르면 육의전 가격을 넣는다. 비우면 상점가로 돌아간다
+// "67.78만", "1억 2000만", "677,800" 모두 된다. 못 알아보면 NaN, 비었으면 0
+function parseNyang(t){
+  t = t.replace(/[\s,냥]/g, ''); if (!t) return 0;
+  const m = t.match(/^(?:(\d+(?:\.\d+)?)억)?(?:(\d+(?:\.\d+)?)만)?(\d+(?:\.\d+)?)?$/);
+  return m ? Math.round((+m[1] || 0) * 1e8 + (+m[2] || 0) * 1e4 + (+m[3] || 0)) : NaN;
+}
+const SERVERS = ['백호','주작','현무','청룡','봉황','해태','세종','신구','단군','비호','태극','화랑','태왕']; // 거리니닷컴 서버 번호 1~13 순서
+$('server').innerHTML = '<option value="">고르기</option>' + SERVERS.map((n, i) => `<option value="${i + 1}">${n}</option>`).join('');
+$('server').value = S.server || '';
+$('server').onchange = () => { S.server = $('server').value; save(); };
+$('tableBox').addEventListener('click', ev => {
+  const b = ev.target.closest('.pr'); if (!b) return;
+  const tr = b.closest('tr'), it = tr.dataset.i, td = b.parentElement, mk = Prices.market(it);
+  td.innerHTML = `<div class="mkedit"><input type="text" class="n" value="${mk ? fmt(mk.price) : ''}" placeholder="육의전 가격" aria-label="육의전 가격" title="예: 67.78만 · 비우면 상점가">
+    ${S.server ? `<a href="https://gerinee.com/trade?server=${S.server}&q=${encodeURIComponent(it)}" target="_blank" rel="noopener noreferrer">시세 보기 ↗</a>` : '<small class="muted">위에서 서버를 고르면 시세 링크가 나옵니다</small>'}</div>`;
+  const box = td.firstChild, inp = box.querySelector('input'); inp.focus(); inp.select();
+  let fin = false;
+  const done = keep => {
+    if (fin) return; const v = parseNyang(inp.value);
+    if (keep && Number.isNaN(v)) { inp.classList.add('bad'); inp.title = '숫자로 넣어 주세요 (예: 677,800 또는 67.78만)'; if (document.activeElement !== inp) inp.focus(); return; }
+    fin = true; box.remove();
+    if (keep && v !== (mk?.price || 0)) Prices.setMarket(it, v); else refreshRow(tr);
+    if (redraw) { redraw = false; drawTable(); }
+  };
+  inp.addEventListener('input', () => inp.classList.remove('bad'));
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+  // 시세 보기를 누르거나 다른 창에 다녀오는 동안에는 열어 둔다
+  box.addEventListener('focusout', () => setTimeout(() => { if (!fin && document.hasFocus() && !box.contains(document.activeElement)) done(true); }, 0));
+});
 // 상재 체크박스(정산표 가격 칸 · 아이템 상재 가격 표)는 모두 같이 움직인다
 document.addEventListener('change', e => { if (e.target.classList?.contains('sjToggle')) { S.sangjae = e.target.checked; save(); refreshAll(); } });
 $('toToday').onclick = () => { $('date').value = today(); drawTable(); };
@@ -154,10 +191,11 @@ const toBase = p => p; // 설명 창 가격은 상재가 붙지 않은 기본가
 let capRows = [], lastApply = null;
 function applyResult(res){
   for (const x of res.shop || []) {
-    const item = x.item || match(x.name), old = capRows.findIndex(r => (item && r.item === item) || r.name === x.name);
-    const row = {name: x.name, price: x.price, item, sure: x.sure !== false, ok: !!item && ITEMS.includes(item) && x.sure !== false && x.price > 0, key: x.key};
-    if (row.ok) { Prices.report(item, toBase(x.price)); window.Recognizer?.remember(x.key, item); row.saved = true; } // 확실히 읽은 가격은 바로 저장
-    if (old >= 0) capRows[old] = row; else capRows.push(row);
+    const item = x.item || match(x.name), byItem = capRows.findIndex(r => (item && r.item === item) || r.name === x.name), old = byItem >= 0 ? byItem : x.vid ? capRows.findIndex(r => r.vid === x.vid) : -1;
+    const row = {name: x.name, price: x.price, item, sure: x.sure !== false, place: x.place, gameDate: x.gameDate, icon: x.icon, kind: x.kind, vid: x.vid, goods: !!x.place || x.kind === 'goods', ok: !!item && ITEMS.includes(item) && x.sure !== false && x.price > 0, key: x.key};
+    if (!(x.price > 0) && old >= 0) continue; // 무기를 다시 봤을 뿐이면 이미 읽은 가격을 지우지 않는다
+    if (row.ok && !row.kind) { Prices.report(item, toBase(x.price), row); window.Recognizer?.remember(x.key, item); row.saved = true; } // 확실히 읽은 가격은 바로 저장
+    if (old >= 0) capRows[old] = row; else capRows.unshift(row); // 방금 읽은 것이 맨 위
   }
   drawCap();
   const d = today(), applied = [], skipped = [];
@@ -185,8 +223,11 @@ $('cntBox').addEventListener('click', e => {
   save(); lastApply = null; refreshAll(); $('cntBox').innerHTML = '<div class="cnt">방금 반영한 수량을 되돌렸습니다.</div>';
 });
 // 아이템 상재 가격 표: 체크 / 읽은 이름 / 아이템명 / 가격 / 기본가격(상재) / 합계(기본가격 × 오늘 획득)
-const capUnit = r => S.sangjae ? Math.round(toBase(r.price) * 1.3) : toBase(r.price);
+// 육의전 가격을 넣은 아이템은 여기서도 그 값으로 (두 표의 합계가 어긋나지 않게)
+const capUnit = r => Prices.market(r.item) ? Prices.market(r.item).price : S.sangjae && !r.goods && !Prices.noSangjae(r.item) ? Math.round(toBase(r.price) * 1.3) : toBase(r.price);
 const capGain = r => ITEMS.includes(r.item) && counted(r.item) ? Math.max(0, calc(r.item).gain) : 0;
+// 이 가격이 어디서 왔는지: 육의전 / 물품취급 마을 / 아직 마을 창을 안 연 무기
+const capNote = r => r.kind === 'yuk' ? '<small class="muted">육의전 최저가</small>' : r.place ? `<small class="muted">${esc(r.place)} (물품취급 마을) · 상재 없음</small>` : r.kind === 'goods' && !r.price ? '<small class="warn">물품취급 마을을 열면 가격이 들어갑니다</small>' : r.goods ? '<small class="muted">무기 · 상재 없음</small>' : '';
 function drawCap(){
   const box = $('capBox');
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'text') { refreshCap(); return; }
@@ -194,8 +235,8 @@ function drawCap(){
   box.innerHTML = `<div class="tblwrap"><table class="captbl"><thead><tr><th>체크</th><th class="l">아이템명</th><th>가격</th>
     <th class="pricehd"><label class="sjh"><input type="checkbox" class="sjToggle" ${S.sangjae ? 'checked' : ''} aria-label="상재 적용"> 상재</label><span>기본가격</span></th><th>합계</th></tr></thead><tbody>${capRows.map((r, i) => `
     <tr data-k="${i}"><td><label class="c"><input type="checkbox" data-c="ok" ${r.ok ? 'checked' : ''} aria-label="체크"></label></td>
-    <td class="l"><input type="text" list="allItems" data-c="item" value="${esc(r.item || r.name)}" placeholder="아이템 검색" aria-label="아이템명" title="읽은 이름: ${esc(r.name)}">${r.item && !ITEMS.includes(r.item) ? '<small class="warn">드랍표에 없는 이름</small>' : ''}</td>
-    <td><input class="n p" type="number" min="0" data-c="price" value="${r.price}" aria-label="가격"></td>
+    <td class="l"><input type="text" list="allItems" data-c="item" value="${esc(r.item || r.name)}" placeholder="아이템 검색" aria-label="아이템명" title="읽은 이름: ${esc(r.name)}">${r.item && !ITEMS.includes(r.item) ? '<small class="warn">드랍표에 없는 이름</small>' : ''}${capNote(r)}</td>
+    <td><input class="n p" type="number" min="0" data-c="price" value="${r.price || ''}" aria-label="가격"></td>
     <td class="s" data-o="unit"></td><td class="m" data-o="sum"></td></tr>`).join('')}</tbody>
     <tfoot><tr><td colspan="4" class="l">체크한 아이템 총합계</td><td class="m" id="capTotal"></td></tr></tfoot></table></div>
     <div class="row" style="margin-top:10px"><button class="btn alt" id="capClear">목록 지우기</button></div>`;
@@ -206,7 +247,7 @@ function refreshCap(){
   document.querySelectorAll('#capBox tr[data-k]').forEach(tr => {
     const r = capRows[+tr.dataset.k]; if (!r) return;
     const unit = capUnit(r), g = capGain(r), sum = unit * g;
-    tr.querySelector('[data-o=unit]').textContent = r.price ? fmt(unit) : '';
+    tr.querySelector('[data-o=unit]').innerHTML = unit ? fmt(unit) + (Prices.market(r.item) ? ' <span class="tag">육의전</span>' : '') : '';
     const m = tr.querySelector('[data-o=sum]'); m.textContent = g ? fmt(sum) : '0'; m.title = `오늘 획득 ${fmt(g)}개`;
     if (r.ok) t += sum;
   });
@@ -215,10 +256,10 @@ function refreshCap(){
 $('capBox').addEventListener('input', e => {
   const tr = e.target.closest('tr[data-k]'); if (!tr) return; const r = capRows[+tr.dataset.k], c = e.target.dataset.c;
   if (c === 'ok') r.ok = e.target.checked;
-  if (c === 'price') r.price = Math.max(0, Math.round(+e.target.value || 0));
+  if (c === 'price') { r.price = Math.max(0, Math.round(+e.target.value || 0)); r.place = ''; }
   if (c === 'item') { r.item = e.target.value.trim(); if (ITEMS.includes(r.item)) { r.ok = true; tr.querySelector('[data-c=ok]').checked = true; } }
   // 고친 이름·가격도 따로 누를 것 없이 저장
-  clearTimeout(r._t); r._t = setTimeout(() => { if (r.ok && ITEMS.includes(r.item) && r.price > 0) { Prices.report(r.item, toBase(r.price)); window.Recognizer?.remember(r.key, r.item); } }, 600);
+  clearTimeout(r._t); r._t = setTimeout(() => { if (r.ok && ITEMS.includes(r.item) && r.price > 0) { if (r.kind === 'yuk') Prices.setMarket(r.item, r.price); else Prices.report(r.item, toBase(r.price), r); window.Recognizer?.remember(r.key, r.item); if (r.icon) { window.Bag?.learn(r.icon, r.item); r.icon = null; } } }, 600); // icon: 이름 모르던 가방 칸 그림도 이 이름으로 기억
   refreshCap();
 });
 $('capBox').addEventListener('click', e => {
@@ -233,14 +274,14 @@ setTheme(document.documentElement.dataset.theme || 'dark');
 // ---------- 시작 ----------
 $('date').value = today();
 drawSel();
-fetch('groups.json?v=202612190318').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612190318').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612191314').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612191314').then(r => r.json()).then(data => {
   ITEMS = data.items; MON = new Map(data.monsters); NORM = new Map(ITEMS.map(it => [norm(it), it]));
   $('allItems').innerHTML = ITEMS.map(it => `<option value="${esc(it)}">`).join('');
   drawList(); drawTable();
 }).catch(() => { $('mlist').innerHTML = '<p class="warn">드랍 자료를 불러오지 못했습니다. 새로고침해 주세요.</p>'; });
 
-window.App = {applyResult,
+window.App = {applyResult, hasRow: (it, vid) => capRows.some(r => (it && r.item === it) || (vid && r.vid === vid)),
   // 가방 이름을 고쳤을 때: 예전 이름에 넣었던 오늘 수량 지우기
   clearToday(it){ const d = today(); if ((S.days[d] || {})[it]?.now == null) return; setCount(d, it, 'now', null); save(); refreshAll(); }, items: () => ITEMS, selectedItems: () => [...new Set(S.selected.flatMap(m => (MON.get(m) || []).map(([i]) => ITEMS[i])))]};
 }

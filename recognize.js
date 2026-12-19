@@ -20,7 +20,7 @@ window.Recognizer = (() => {
   }
   async function loadGlyphs(items){
     if (index && index.items === items) return;
-    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612190318').then(r => r.json()).then(raw => {
+    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191314').then(r => r.json()).then(raw => {
       // 글자마다 12줄: 온각 3자리 16진수, 반각(영문·숫자) 2자리
       const out = {}, full = new Map(), halfM = new Map();
       for (const [ch, h] of Object.entries(raw)) {
@@ -220,12 +220,117 @@ window.Recognizer = (() => {
     return hit && {name: text, ...hit, key: t && hash(t.join('|'))};
   }
 
+  // ---------- 물품취급 마을 창 (무기처럼 마을마다 가격이 다른 물건) ----------
+  // 표 제목 "취급마을 · 날짜 · 판매 · 구매"를 점 모양으로 찾고, 그 아래 줄을 덩어리(마을 / 날짜 / 판매 / 구매)로 나눠 읽는다.
+  // 구매 = 상점이 사 주는 값 = 내가 팔 때 받는 값 (거상짱 장팔사모 상점가 1,045,869 = 구매 칸 값으로 확인)
+  const tplCache = new Map();
+  function template(s){
+    if (!tplCache.has(s)) { const t = tight(render(s)), on = [], off = []; t.forEach((r, y) => [...r].forEach((c, x) => (c === '1' ? on : off).push([x, y]))); tplCache.set(s, {w: t[0].length, h: t.length, on, off}); }
+    return tplCache.get(s);
+  }
+  function findText(M, W, s, x0, y0, x1, y1){
+    const t = template(s), lim = Math.floor(t.on.length * 0.06), limOff = Math.floor(t.off.length * 0.06);
+    for (let y = Math.max(0, y0); y <= y1 - t.h; y++) next: for (let x = Math.max(0, x0); x <= x1 - t.w; x++) {
+      let bad = 0; for (const [a, b] of t.on) if (!M[(y + b) * W + x + a] && ++bad > lim) continue next;
+      bad = 0; for (const [a, b] of t.off) if (M[(y + b) * W + x + a] && ++bad > limOff) continue next;
+      return {x, y, w: t.w, h: t.h};
+    }
+    return null;
+  }
+  // 이 창의 줄은 다른 창(굴림체 12점)과 달리 굴림 11점이고 글자마다 폭이 다르다 → 전용 글자 모양(glyphs11.json)으로 읽는다
+  let G11 = null, loading11 = null;
+  async function load11(){
+    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191314').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
+      const all = Object.entries(raw).map(([ch, [w, h]]) => ({ch, w, cols: Array.from({length: w}, (_, x) => { let v = 0; for (let y = 0; y < 13; y++) if (parseInt(h.slice(y*4, y*4+4), 16) >> (15 - x) & 1) v |= 1 << y; return v; })}));
+      return {num: all.filter(g => /[\d,]/.test(g.ch)), date: all.filter(g => /[\d\-: ]/.test(g.ch)), all};
+    }).catch(e => { loading11 = null; throw e; }));
+  }
+  const bits = v => { let n = 0; while (v) { v &= v - 1; n++; } return n; };
+  // 점 모양 한 줄 → 글자. 왼쪽부터 글자를 이어 붙여 틀린 점이 가장 적은 길을 고른다. 틀린 점이 많으면 null
+  function decode11(t, set, limit){
+    if (!t || t.length > 13) return null;
+    const n = t[0].length; let best = null;
+    for (let vy = 0; vy + t.length <= 13; vy++) {
+      const col = Array.from({length: n}, (_, x) => { let v = 0; for (let y = 0; y < t.length; y++) if (t[y][x] === '1') v |= 1 << (y + vy); return v; });
+      for (let lead = 0; lead < 6; lead++) { // 첫 글자 왼쪽의 빈 점
+        const at = x => x < lead ? 0 : col[x - lead] || 0, N = n + lead, cost = new Array(N + 16).fill(1e9), from = []; cost[0] = 0;
+        for (let x = 0; x < N; x++) { if (cost[x] > limit) continue; for (const g of set) { let c = cost[x]; for (let i = 0; i < g.w && c <= limit; i++) c += bits(at(x + i) ^ g.cols[i]); if (c <= limit && c < cost[x + g.w]) { cost[x + g.w] = c; from[x + g.w] = [x, g.ch]; } } }
+        for (let e = N; e < N + 16; e++) if (cost[e] <= limit && (!best || cost[e] < best.bad)) { let s = '', x = e; while (x > 0) { s = from[x][1] + s; x = from[x][0]; } best = {text: s.trim(), bad: cost[e]}; }
+        if (best && best.bad === 0) return best;
+      }
+    }
+    return best;
+  }
+  async function readVillage(D, W, H){
+    for (const T of [170, 130, 100]) {
+      const M = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) M[i] = Math.max(D[i*4], D[i*4+1], D[i*4+2]) > T ? 1 : 0;
+      const p = findText(M, W, '취급마을', 0, 0, W, H); if (!p) continue;
+      const buyH = findText(M, W, '구매', p.x + 100, p.y - 3, Math.min(W, p.x + 340), p.y + p.h + 4); if (!buyH) continue;
+      const near = (t, a, b) => findText(M, W, t, a, p.y - 3, b, p.y + p.h + 4), dateH = near('날짜', p.x + 60, buyH.x), sellH = near('판매', p.x + 100, buyH.x);
+      if (!dateH || !sellH) continue;
+      await load11();
+      const xa = Math.max(0, p.x - 12), xb = Math.min(W - 1, buyH.x + 42); // 오른쪽 스크롤 막대는 뺀다
+      const rows = []; let s = -1, gap = 0, skipped = 0;
+      const line = (a, b) => {
+        if (b - a < 6 || b - a > 13) return;
+        const ink = x => { for (let y = a; y <= b; y++) if (M[y * W + x]) return true; return false; };
+        // 칸 경계: 제목 위치로 정한 구간 안에서 가장 넓은 빈틈의 가운데 (숫자 칸 사이가 좁아서 간격만으로는 못 나눔)
+        const cut = (x0, x1) => { let best = 0, at = -1, st = x0; for (let x = x0; x <= x1 + 1; x++) if (x > x1 || ink(x)) { if (x - st > best) { best = x - st; at = st + (best >> 1); } st = x + 1; } return best >= 2 ? at : -1; };
+        const c1 = cut(dateH.x - 70, dateH.x - 28), c2 = cut(dateH.x + 50, sellH.x - 14), c3 = cut(sellH.x + 30, buyH.x - 14);
+        if (c1 < 0 || c3 < 0) return; // 값이 여덟 자리를 넘으면 날짜와 판매 칸이 붙을 수 있지만, 쓰는 값은 구매 칸이라 괜찮다
+        const mid = c2 < 0 ? sellH.x - 20 : c2, runs = [[xa, c1], [c1, mid], [mid, c3], [c3, xb]];
+        const txt = ([x0, x1]) => { const o = []; for (let y = a; y <= b; y++) { let r = ''; for (let x = x0; x <= x1; x++) r += M[y * W + x] ? '1' : '0'; o.push(r); } return tight(o); };
+        // 쉼표 자리까지 맞아야 값으로 인정한다 (1,096,213)
+        const num = r => { const t = decode11(txt(r), G11.num, 3); return t && /^\d{1,3}(,\d{3})*$/.test(t.text) ? {v: +t.text.replace(/,/g, ''), bad: t.bad} : {v: 0, bad: 9}; };
+        const B = num(runs[3]), S = num(runs[2]), buy = B.v, sell = S.v; if (!(buy > 0)) { skipped++; return; }
+        // 엉뚱한 숫자를 막는다: 실제 화면에서 구매 = 판매의 90%였다. 이 비율이 맞으면 확실하고, 아니면 두 칸 모두 점 하나 안 틀리고 읽혔을 때만 받는다
+        if (Math.abs(buy - sell * 0.9) > 2 && (B.bad || S.bad || buy >= sell)) { skipped++; return; }
+        rows.push({town: decode11(txt(runs[0]), G11.all, 6)?.text || '', date: decode11(txt(runs[1]), G11.date, 6)?.text || '', sell, buy});
+      };
+      for (let y = p.y + p.h + 3; y < Math.min(H, p.y + 420); y++) {
+        let n = 0; for (let x = xa; x <= xb && !n; x++) n = M[y * W + x];
+        if (n) { if (s < 0) s = y; gap = 0; } else { if (s >= 0) { line(s, y - 1); s = -1; } if (++gap > 40) break; }
+      }
+      if (rows.length) { rows.skipped = skipped; return rows; }
+    }
+    return null;
+  }
+
+  // ---------- 육의전(유저 거래) 물품 목록 창 ----------
+  // 표 제목 "판매개수 · 단가"를 찾아 칸 위치를 정하고, 줄마다 물품명과 단가(초록 글자)를 읽는다.
+  // partial = 마우스 등에 가려 못 읽은 줄이 있음
+  function readMarket(D, W, H){
+    for (const T of [170, 130, 100]) {
+      const M = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) M[i] = Math.max(D[i*4], D[i*4+1], D[i*4+2]) > T ? 1 : 0;
+      const q = findText(M, W, '판매개수', 0, 0, W, H); if (!q) continue;
+      const u = findText(M, W, '단가', q.x + 150, q.y - 3, Math.min(W, q.x + 320), q.y + q.h + 4); if (!u) continue;
+      const nx = [Math.max(0, q.x - 284), q.x - 40], px = [u.x - 30, Math.min(W - 1, u.x + 54)];
+      const cell = ([x0, x1], a, b) => { const o = []; for (let y = a; y <= b; y++) { let r = ''; for (let x = x0; x <= x1; x++) r += M[y * W + x] ? '1' : '0'; o.push(r); } return tight(o); };
+      const rows = []; let partial = false, s = -1, gap = 0;
+      for (let y = q.y + q.h + 8; y < Math.min(H, q.y + 300); y++) {
+        let n = 0; for (let x = px[0]; x <= px[1] && !n; x++) n = M[y * W + x];
+        if (n) { if (s < 0) s = y; gap = 0; continue; }
+        if (s >= 0) {
+          const a = s, b = y - 1; s = -1;
+          if (b - a >= 6) {
+            const p = b - a <= 13 && cell(px, a, b), pt = p && decode(p), t = cell(nx, a - 4, b + 4), hit = t && lookup(t), nt = hit ? null : t && decode(t);
+            const price = pt && /^[\d,]+$/.test(pt.text) ? +pt.text.replace(/,/g, '') : 0, name = hit ? hit.sure && hit.item : nt && nt.bad <= 2 && /[가-힣]/.test(nt.text) && nt.text;
+            if (price > 0 && name) rows.push({name, price}); else partial = true;
+          }
+        }
+        if (++gap > 40) break;
+      }
+      if (rows.length) return {rows, partial};
+    }
+    return null;
+  }
+
   async function read(canvas, opt){
     const W = canvas.width, H = canvas.height;
     const D = canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data;
-    const boxes = yellowBoxes(D, W, H); if (!boxes.length) return {shop: [], inventory: []};
     await loadGlyphs(opt.items);
-    const shop = [], noPrice = [];
+    const village = await readVillage(D, W, H), market = village ? null : readMarket(D, W, H), boxes = yellowBoxes(D, W, H); if (!boxes.length) return {shop: [], inventory: [], village, market};
+    const shop = [], noPrice = [], goods = [];
     for (const b of boxes.slice(0, 6)) {
       // 가격 줄 전체를 글자로 읽고, 안 되면 숫자 덩어리만 맞춘다
       // 노란 글자 범위만 먼저 보고(옆 버튼 그림이 끼지 않게), 안 되면 조금 넓혀서
@@ -236,15 +341,15 @@ window.Recognizer = (() => {
       if (pt && /판매/.test(pt.text)) { const m = pt.text.match(/([\d,]+)\s*냥/); if (m) price = +m[1].replace(/,/g, ''); }
       if (price == null && !(pt && /물품취급/.test(pt.text))) price = readPrice(D, W, H, b);
       if (!(price > 0)) {
-        if (pt && /물품취급/.test(pt.text)) { const f = await findName(canvas, D, W, b, {...opt, noOcr: true}); if (f) noPrice.push(f.name); }
+        if (pt && /물품취급/.test(pt.text)) { const f = await findName(canvas, D, W, b, {...opt, noOcr: true}); if (f) { noPrice.push(f.name); if (f.item && f.sure !== false) goods.push(f.item); } }
         continue;
       }
       const found = await findName(canvas, D, W, b, opt);
       if (found) shop.push({name: found.name, item: found.item, price, sure: found.sure, key: found.key, notInList: found.notInList});
     }
-    return {shop, inventory: [], noPrice};
+    return {shop, inventory: [], noPrice, goods, village, market}; // goods = 물품취급 마을이 있는 물건(무기 등)의 이름
   }
   return {read, remember, matchName, forget(){ mem = {names: {}}; saveMem(); },
     // 시험용
-    _test: {decode, grid, render, tight, lookup, loadGlyphs, yellowBoxes, readPrice, MASK, textLines: (c, b) => textLines(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, c.width, b)}};
+    _test: {decode11, load11, g11: () => G11, readVillage, readMarket, decode, grid, render, tight, lookup, loadGlyphs, yellowBoxes, readPrice, MASK, textLines: (c, b) => textLines(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, c.width, b)}};
 })();

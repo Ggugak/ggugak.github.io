@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="style.css?v=202612190318">
+<link rel="stylesheet" href="style.css?v=202612191314">
 <script>document.documentElement.dataset.theme = localStorage.getItem('gersang-theme') || 'dark';</script>
 </head>
 <body>
@@ -49,6 +49,7 @@
       <label class="datef">날짜 <input type="date" id="date" aria-label="날짜"></label>
       <button class="lnk" id="toToday">오늘</button>
       <span class="muted" id="prevInfo"></span>
+      <label class="datef srv" title="육의전 시세 보기에 쓰는 서버">서버 <select id="server"></select></label>
     </div>
     <div class="row">
       <label class="c"><input type="checkbox" id="onlyHas"> 오늘 얻은 아이템만</label>
@@ -65,9 +66,10 @@
     <div class="capgrid">
       <div>
         <h2>게임 화면 연결</h2>
-        <ol class="steps"><li>거상을 <b>창 모드</b>로 켜기</li><li><b>게임 화면 연결</b> → <b>창</b> 탭에서 거상 선택</li><li>가방을 열고 <b>Shift</b> + 마우스로 아이템 보기</li></ol>
+        <ol class="steps"><li>거상을 <b>창 모드</b>로 켜기</li><li><b>게임 화면 연결</b> → <b>창</b> 탭에서 거상 선택</li><li>가방을 열고 <b>Shift</b> + 마우스로 아이템 보기</li><li>무기는 <b>물품취급 마을</b>, 거래 아이템은 <b>육의전</b> 검색 창 열기</li></ol>
         <div class="row">
           <button class="btn" id="connect">게임 화면 연결</button>
+          <span id="live" class="live"></span>
         </div>
         <div id="scrMsg" class="muted">PC의 Chrome·Edge 전용 · 화면은 내 컴퓨터에서만 읽습니다.</div>
       </div>
@@ -81,10 +83,10 @@
   </section>
 </main>
 <datalist id="allItems"></datalist>
-<script src="prices.js?v=202612190318"></script>
-<script src="app.js?v=202612190318"></script>
-<script src="recognize.js?v=202612190318"></script>
-<script src="bag.js?v=202612190318"></script>
-<script src="screen.js?v=202612190318"></script>
+<script src="prices.js?v=202612191314"></script>
+<script src="app.js?v=202612191314"></script>
+<script src="recognize.js?v=202612191314"></script>
+<script src="bag.js?v=202612191314"></script>
+<script src="screen.js?v=202612191314"></script>
 </body>
 </html>

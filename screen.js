@@ -6,8 +6,15 @@ const vid = $('vid'), cv = document.createElement('canvas'), ctx = cv.getContext
 let stream = null, timer = null, busy = false, lastSig = '';
 const msg = (t, bad) => { $('scrMsg').textContent = t; $('scrMsg').className = bad ? 'warn' : 'muted'; };
 
-function grab(){
-  if (!stream || !vid.videoWidth) return null;
+// 크롬이 게임 창에 가려지거나 다른 탭을 보고 있으면(document.hidden) 동영상 칸이 멈출 수 있어서, 공유 화면에서 바로 한 장을 받는다
+let icap = null, lastRead = 0;
+async function grab(){
+  if (!stream) return null;
+  if (document.hidden && icap) {
+    const b = await Promise.race([icap.grabFrame().catch(() => null), new Promise(r => setTimeout(r, 1000, null))]);
+    if (b) { cv.width = b.width; cv.height = b.height; ctx.drawImage(b, 0, 0); b.close(); return cv; }
+  }
+  if (!vid.videoWidth) return null;
   cv.width = vid.videoWidth; cv.height = vid.videoHeight;
   ctx.drawImage(vid, 0, 0);
   return cv;
@@ -20,11 +27,58 @@ function signature(c){
   for (let i = 0; i < d.length; i += 4) out += ((d[i] + d[i+1] + d[i+2]) / 48 | 0).toString(16);
   return out;
 }
+// 물품취급 마을 창: 내가 팔 때(구매 칸) 가장 비싼 마을 값을 기본가로 쓴다.
+// 목록 하나(list)마다 주인 무기를 정해 두고, 같은 목록을 내려 볼 때만 값을 모은다. 마을 값이 달라지면 다른 무기의 새 목록으로 본다.
+// (전에는 앞 무기의 더 비싼 값이 다음 무기에 남는 일이 있었다)
+let lastGoods = null, list = null, listSeq = 0; // lastGoods: 방금 설명 창으로 본 무기
+function villagePrice(rows, bag){
+  const sel = bag?.sel, cell = sel ? sel.row + ',' + sel.col : '', now = Date.now();
+  const old = list && now - list.at < 300000 ? list : null;
+  let hit = 0, diff = 0; if (old) for (const r of rows) if (r.town && old.towns.has(r.town)) old.towns.get(r.town) === r.buy ? hit++ : diff++;
+  const moved = !!(old && cell && old.cell && cell !== old.cell);
+  // 같은 목록: 값이 다른 마을이 없고, 겹치는 마을이 있거나(내려 보는 중) 고른 칸이 그대로일 때.
+  // 무기만 새로 누르고 창은 아직 앞 무기 것이면 겹치므로 주인이 바뀌지 않는다. 창을 닫았다가 다른 칸으로 다시 열었으면 새 목록
+  const same = old && !diff && (hit ? !(old.gone && moved) : !moved && !old.gone);
+  if (!same) {
+    // 고른 칸을 모를 때는, 앞 목록이 뜬 뒤에 새로 Shift로 본 무기만 주인으로 믿는다
+    const g = lastGoods && now - lastGoods.at < 180000 && (sel || lastGoods.at > (list?.start || 0)) ? lastGoods : null;
+    let item = sel ? sel.item : g ? g.item : '';
+    // 고른 칸의 이름을 아직 모르면: 방금 설명 창으로 본 무기가 그 칸일 때 이름을 붙인다
+    if (sel && !item && g && Bag.isHovered(g.hover, sel, g.item)) {
+      item = g.item; const t = Bag.learn(sel.f, item); App.applyResult({inventory: t.inventory}); drawBag({...bag, ...t}, item);
+    }
+    list = {id: 'v' + ++listSeq, start: now, item, cell, icon: sel && !item ? sel.f : null, towns: new Map(), top: null, shown: ''};
+  }
+  list.at = now; list.gone = false;
+  if (!list.item && sel && cell === list.cell && sel.item) { list.item = sel.item; list.icon = null; } // 표에서 이름을 골라 준 뒤
+  for (const r of rows) { if (r.town) list.towns.set(r.town, r.buy); if (!list.top || r.buy > list.top.buy) list.top = r; }
+  const t = list.top, item = list.item, key = item + '|' + t.buy, fresh = key !== list.shown || !App.hasRow(item, list.id); list.shown = key;
+  return {fresh, vid: list.id, name: item || `물품취급 마을 ${t.buy.toLocaleString('ko-KR')}냥`, item, price: t.buy, sure: App.items().includes(item), place: t.town, gameDate: t.date, icon: list.icon};
+}
+// 육의전 창: 아이템마다 가장 싼 매물 값을 육의전 가격으로 저장한다. 바뀐 값만 저장해서, 직접 고친 값을 같은 화면이 다시 덮지 않는다
+const yuk = new Map(); // 아이템 → 마지막으로 받아들인 화면 {min, max, at}
+function marketPrices(m){
+  const by = new Map(), out = [];
+  for (const r of m.rows) { const b = by.get(r.name); if (!b) by.set(r.name, {min: r.price, max: r.price}); else { b.min = Math.min(b.min, r.price); b.max = Math.max(b.max, r.price); } }
+  for (const [item, b] of by) {
+    const old = yuk.get(item), recent = old && Date.now() - old.at < 300000;
+    if (recent && b.min > old.min && (b.min >= old.max || m.partial)) continue; // 다음 쪽(더 비싼 매물)이거나 싼 줄이 가려짐
+    const known = App.items().includes(item);
+    const changed = !old || old.min !== b.min;
+    if (known && changed) Prices.setMarket(item, b.min, 'screen');
+    if (changed || !App.hasRow(item)) App.applyResult({shop: [{name: item, item, kind: 'yuk', price: (known && Prices.market(item)?.price) || b.min, sure: known}]}); // 가격 표에도 보이게
+    yuk.set(item, {...b, at: Date.now()}); out.push(`${item} ${b.min.toLocaleString('ko-KR')}냥` + (known ? '' : ' (드랍표에 없는 이름)'));
+  }
+  return out;
+}
 async function readNow(force){
-  if (busy) return; const c = grab(); if (!c) return;
-  const sig = signature(c); if (!force && sig === lastSig) return; lastSig = sig;
-  busy = true;
+  if (busy) return; busy = true;
   try {
+    const c = await grab(); if (!c || !stream) { busy = false; return; }
+    $('live').textContent = `● 실시간 읽는 중 · ${new Date().toLocaleTimeString('ko-KR')}`;
+    // 요약값이 같아도 작은 변화(개수 등)를 놓치지 않게 4초에 한 번은 꼭 읽는다
+    const sig = signature(c); if (!force && sig === lastSig && Date.now() - lastRead < 4000) { busy = false; return; }
+    lastSig = sig; lastRead = Date.now();
     const parts = [];
     // 가방: 숫자 모양 비교라 빠르다 (0.1초 안팎, 추측)
     let bag = window.Bag && Bag.read(c);
@@ -36,13 +90,21 @@ async function readNow(force){
     // 설명 창 가격: 노란 "판매가격" 줄이 있을 때만 글자 읽기
     if (window.Recognizer) {
       const res = await Recognizer.read(c, {items: App.items(), hint: App.selectedItems()});
-      if (res.noPrice?.length) parts.push(res.noPrice.join(', ') + ': 상점에서 파는 물건이라 판매가격이 없습니다');
+      if (res.noPrice?.length) parts.push(res.noPrice.join(', ') + ': 마을마다 가격이 다른 물건입니다. 물품취급 마을 창을 열면 가격이 들어갑니다');
       if (res.shop.length) { App.applyResult({shop: res.shop}); parts.push(`가격 ${res.shop.map(x => (x.item || x.name) + ' ' + x.price.toLocaleString('ko-KR') + '냥').join(', ')}`); }
       // 가방에서 Shift 설명 창을 띄운 경우: 그 칸 그림에 아이템 이름을 자동으로 붙이고 수량을 계산기에 넣는다
-      const hit = res.shop.find(x => x.item && x.sure !== false && App.items().includes(x.item));
+      const goods = (res.goods || []).find(x => App.items().includes(x)); if (goods) lastGoods = {item: goods, at: Date.now(), hover: bag?.hover};
+      if (goods) { const p = Prices.info(goods); App.applyResult({shop: [{name: goods, item: goods, kind: 'goods', price: 0, sure: true, ...(p && !App.hasRow(goods) ? {price: p.base, place: p.place, gameDate: p.gameDate} : {})}]}); } // 무기도 가격 표에 보이게 (가격은 마을 창을 열면)
+      const hit = res.shop.find(x => x.item && x.sure !== false && App.items().includes(x.item)) || (goods && {item: goods});
       if (bag?.hover && hit) {
         const t = Bag.nameHover(bag.hover, hit.item);
         if (t) { bag = {...bag, ...t}; const r = App.applyResult({inventory: t.inventory}); drawBag(bag, hit.item); parts.push(`가방 그림에 "${hit.item}" 이름을 붙였습니다` + (r.inv ? ` (수량 ${r.inv}개 반영)` : '')); }
+      }
+      if (res.market) { const t = marketPrices(res.market); if (t.length) parts.push('육의전 최저가 ' + t.join(', ')); }
+      if (!res.village && list) list.gone = true;
+      if (res.village) {
+        const v = villagePrice(res.village, bag); if (v.fresh) App.applyResult({shop: [v]}); // 같은 값이면 다시 넣지 않는다 (직접 고친 값을 덮지 않게)
+        parts.push(`${v.item || '이름 모르는 물건'} ${v.place} ${v.price.toLocaleString('ko-KR')}냥` + (v.sure ? '' : ' (아래 표에서 아이템 이름을 골라 주세요)'));
       }
     }
     if (parts.length) msg(`${new Date().toLocaleTimeString('ko-KR')} 읽음: ${parts.join(' / ')}` + (bag?.note ? ' — ' + bag.note : ''));
@@ -91,14 +153,22 @@ $('bagBox').addEventListener('click', e => {
   if (e.target.dataset.a === 'edit') { editing.add(+card.dataset.u); drawBag(bagView); const inp = $('bagBox').querySelector(`[data-u="${card.dataset.u}"] input`); inp?.focus(); inp?.select(); }
 });
 $('bagBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') saveBagName(e.target.closest('[data-u]')); });
-function setAuto(){ clearInterval(timer); timer = stream ? setInterval(() => readNow(false), 1500) : null; } // 연결돼 있는 동안 1.5초마다 읽기
+// 연결돼 있는 동안 1.5초마다 읽기. 가려진 탭의 시계는 브라우저가 늦추기 때문에, 늦춰지지 않는 별도 일꾼(Worker)의 시계를 쓴다
+function stopAuto(){ if (timer) { if (timer.terminate) timer.terminate(); else clearInterval(timer); } timer = null; }
+function setAuto(){
+  stopAuto(); if (!stream) return;
+  try { timer = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1500)'], {type: 'text/javascript'}))); timer.onmessage = () => readNow(false); }
+  catch (e) { timer = setInterval(() => readNow(false), 1500); }
+}
 
 $('connect').onclick = async () => {
   if (stream) { stop(); return; }
   if (!navigator.mediaDevices?.getDisplayMedia) { msg('이 브라우저는 화면 공유를 지원하지 않습니다. PC의 Chrome이나 Edge로 열어 주세요.', true); return; }
+  const asked = Date.now();
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({video: {displaySurface: 'window', frameRate: 5}, audio: false});
-  } catch (e) { stream = null; msg(e.name === 'NotAllowedError' ? '화면 연결을 취소하셨습니다.' : '화면을 연결하지 못했습니다: ' + e.message, true); return; }
+  } catch (e) { stream = null; msg(e.name === 'NotAllowedError' ? (Date.now() - asked < 500 ? '이 브라우저에서는 화면 공유가 막혀 있습니다. PC의 Chrome이나 Edge로 이 주소를 열어 주세요.' : '화면 연결을 취소하셨습니다.') : '화면을 연결하지 못했습니다: ' + e.message, true); return; }
+  try { icap = window.ImageCapture ? new ImageCapture(stream.getVideoTracks()[0]) : null; } catch (e) { icap = null; }
   vid.srcObject = stream; await vid.play().catch(() => {});
   $('vid').parentElement.classList.add('on');
   $('connect').textContent = '연결 끊기';
@@ -108,7 +178,7 @@ $('connect').onclick = async () => {
   setAuto();
 };
 function stop(){
-  clearInterval(timer); timer = null;
+  stopAuto(); icap = null; $('live').textContent = '';
   stream?.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null;
   $('vid').parentElement.classList.remove('on');
   $('connect').textContent = '게임 화면 연결';
