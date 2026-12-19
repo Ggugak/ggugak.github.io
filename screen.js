@@ -56,10 +56,21 @@ function villagePrice(rows, bag){
   return {fresh, vid: list.id, name: item || `물품취급 마을 ${t.buy.toLocaleString('ko-KR')}냥`, item, price: t.buy, sure: App.items().includes(item), place: t.town, gameDate: t.date, icon: list.icon};
 }
 // 육의전 창: 아이템마다 가장 싼 매물 값을 육의전 가격으로 저장한다. 바뀐 값만 저장해서, 직접 고친 값을 같은 화면이 다시 덮지 않는다
+// 검색한 물품만 받는다. 검색 칸이 비었거나, 글자만 적고 아직 검색을 안 눌러 다른 물품이 섞여 있으면 아무것도 넣지 않는다
+function searched(m){
+  const flat = s => s.normalize('NFKC').replace(/\s+/g, ''); // 생김새가 같은 한자(雷 등)는 같은 글자로
+  for (const s of m.query) {
+    const q = flat(s); if (!q || !m.rows.every(r => flat(r.name).includes(q))) continue;
+    // 이름을 끝까지 적었으면 그 물품만, 일부만 적었으면 검색에 나온 물품 모두
+    const whole = App.items().some(x => flat(x) === q) || m.rows.some(r => flat(r.name) === q);
+    return whole ? m.rows.filter(r => flat(r.name) === q) : m.rows;
+  }
+  return [];
+}
 const yuk = new Map(); // 아이템 → 마지막으로 받아들인 화면 {min, max, at}
 function marketPrices(m){
   const by = new Map(), out = [];
-  for (const r of m.rows) { const b = by.get(r.name); if (!b) by.set(r.name, {min: r.price, max: r.price}); else { b.min = Math.min(b.min, r.price); b.max = Math.max(b.max, r.price); } }
+  for (const r of searched(m)) { const b = by.get(r.name); if (!b) by.set(r.name, {min: r.price, max: r.price}); else { b.min = Math.min(b.min, r.price); b.max = Math.max(b.max, r.price); } }
   for (const [item, b] of by) {
     const old = yuk.get(item), recent = old && Date.now() - old.at < 300000;
     if (recent && b.min > old.min && (b.min >= old.max || m.partial)) continue; // 다음 쪽(더 비싼 매물)이거나 싼 줄이 가려짐
@@ -101,7 +112,7 @@ async function readNow(force){
         const t = Bag.nameHover(bag.hover, hit.item);
         if (t) { if (t.was && !t.inventory.some(x => x.item === t.was)) App.clearToday(t.was); bag = {...bag, ...t}; const r = App.applyResult({inventory: t.inventory}); drawBag(bag, hit.item); parts.push(`가방 그림에 "${hit.item}" 이름을 붙였습니다` + (r.inv ? ` (수량 ${r.inv}개 반영)` : '')); }
       }
-      if (res.market) { const t = marketPrices(res.market); if (t.length) parts.push('육의전 최저가 ' + t.join(', ')); }
+      if (res.market) { const t = marketPrices(res.market); parts.push(t.length ? '육의전 최저가 ' + t.join(', ') : searched(res.market).length ? '육의전: 앞서 읽은 최저가를 그대로 둡니다' : res.market.typed ? '육의전: 검색한 물품과 목록이 달라 넣지 않았습니다. 물품명을 적고 검색을 눌러 주세요' : '육의전: 물품명을 검색하면 그 물품의 가격만 들어갑니다'); }
       if (!res.village && list) list.gone = true;
       if (res.village) {
         const v = villagePrice(res.village, bag); if (v.fresh) App.applyResult({shop: [v]}); // 같은 값이면 다시 넣지 않는다 (직접 고친 값을 덮지 않게)

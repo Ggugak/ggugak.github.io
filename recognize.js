@@ -20,7 +20,7 @@ window.Recognizer = (() => {
   }
   async function loadGlyphs(items){
     if (index && index.items === items) return;
-    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191336').then(r => r.json()).then(raw => {
+    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191350').then(r => r.json()).then(raw => {
       // 글자마다 12줄: 온각 3자리 16진수, 반각(영문·숫자) 2자리
       const out = {}, full = new Map(), halfM = new Map();
       for (const [ch, h] of Object.entries(raw)) {
@@ -258,7 +258,7 @@ window.Recognizer = (() => {
   // 이 창의 줄은 다른 창(굴림체 12점)과 달리 굴림 11점이고 글자마다 폭이 다르다 → 전용 글자 모양(glyphs11.json)으로 읽는다
   let G11 = null, loading11 = null;
   async function load11(){
-    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191336').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
+    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191350').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
       const all = Object.entries(raw).map(([ch, [w, h]]) => ({ch, w, cols: Array.from({length: w}, (_, x) => { let v = 0; for (let y = 0; y < 13; y++) if (parseInt(h.slice(y*4, y*4+4), 16) >> (15 - x) & 1) v |= 1 << y; return v; })}));
       return {num: all.filter(g => /[\d,]/.test(g.ch)), date: all.filter(g => /[\d\-: ]/.test(g.ch)), all};
     }).catch(e => { loading11 = null; throw e; }));
@@ -316,7 +316,7 @@ window.Recognizer = (() => {
 
   // ---------- 육의전(유저 거래) 물품 목록 창 ----------
   // 표 제목 "판매개수 · 단가"를 찾아 칸 위치를 정하고, 줄마다 물품명과 단가(초록 글자)를 읽는다.
-  // partial = 마우스 등에 가려 못 읽은 줄이 있음
+  // partial = 마우스 등에 가려 못 읽은 줄이 있음, query = 위쪽 "물품명" 검색 칸에 적힌 글자 후보 (빈 칸이면 [])
   function readMarket(D, W, H){
     for (const T of [170, 130, 100]) {
       const M = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) M[i] = Math.max(D[i*4], D[i*4+1], D[i*4+2]) > T ? 1 : 0;
@@ -338,7 +338,14 @@ window.Recognizer = (() => {
         }
         if (++gap > 40) break;
       }
-      if (rows.length) return {rows, partial};
+      if (rows.length) {
+        // 검색 칸은 표 제목에서 늘 같은 자리. 끝에 깜빡이는 입력 막대가 붙어 있을 수 있어서, 마지막 세로줄을 뗀 것도 후보로 둔다
+        const ink = cell([Math.max(0, q.x - 106), q.x + 160], Math.max(0, q.y - 36), Math.max(0, q.y - 20)), box = ink && ink[0].length > 2 ? ink : null, query = []; // 폭 2 이하 = 입력 막대뿐인 빈 칸
+        if (box) {
+          for (const t of [box, tight(box.map(r => r.slice(0, -1))), tight(box.map(r => r.slice(0, -2)))]) { const hit = t && lookup(t), d = hit?.sure ? {text: hit.item} : t && decode(t); if (d?.text) query.push(d.text); }
+        }
+        return {rows, partial, query, typed: !!box};
+      }
     }
     return null;
   }
