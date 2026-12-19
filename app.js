@@ -98,7 +98,8 @@ function drawTable(){
       <tr><th class="l">아이템</th><th>수량<small class="hsub">오늘 획득</small></th><th class="pricehd"><label class="sjh"><input type="checkbox" class="sjToggle" aria-label="상재 적용"> 상재</label><span>가격</span></th><th>합계</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : '<div class="empty">조건에 맞는 아이템이 없습니다.</div>';
   refreshAll();
 }
-const mkTag = mk => ` <span class="tag">${mk.src === 'fixed' ? '고정' : '육의전'}</span>`;
+const old = t => Date.now() - t > Prices.FRESH;
+const mkTag = mk => ` <span class="tag${mk.src === 'shared' && old(mk.at) ? ' old' : ''}">${mk.src === 'fixed' ? '고정' : mk.src === 'shared' ? '육의전 공유' : '육의전'}</span>`;
 function refreshRow(tr){
   const it = tr.dataset.i, c = calc(it), info = Prices.info(it);
   tr.classList.toggle('has', c.now != null);
@@ -110,10 +111,10 @@ function refreshRow(tr){
   }
   const s = tr.querySelector('.s');
   if (!s.querySelector('.mkedit')) {
-    s.innerHTML = `<button class="pr">${c.unit ? fmt(c.unit) : '<span class="muted">—</span>'}${c.mk ? mkTag(c.mk) : info?.place ? `<small class="place">${esc(info.place)}</small>` : ''}</button>`;
+    s.innerHTML = `<button class="pr">${c.unit ? fmt(c.unit) : '<span class="muted">—</span>'}${c.mk ? mkTag(c.mk) : info?.shared ? ' <span class="tag">공유</span>' : info?.place ? `<small class="place">${esc(info.place)}</small>` : ''}</button>`;
     const day = t => new Date(t).toLocaleDateString('ko-KR');
-    s.firstChild.title = (c.mk?.src === 'fixed' ? `고정 가격 ${fmt(c.mk.price)}냥 · 상재 없음` : c.mk ? `육의전 ${fmt(c.mk.price)}냥 · ${day(c.mk.at)} ${c.mk.src === 'screen' ? '읽음' : '입력'} · 상재 없음${c.base ? ` (상점가 ${fmt(c.base)}냥)` : ''}`
-      : c.base ? `기본가 ${fmt(c.base)}냥${Prices.noSangjae(it) ? ' · 무기라 상재 없음' : S.sangjae ? ' × 1.3' : ''}` + (info?.place ? ` · 물품취급 마을 중 최고가: ${info.place} (게임 날짜 ${info.gameDate})` : '') + (info ? ` · ${day(info.at)} 읽음` : '') : '화면 공유로 Shift 설명 창을 읽으면 들어갑니다') + ' · 눌러서 육의전 가격 넣기';
+    s.firstChild.title = (c.mk?.src === 'fixed' ? `고정 가격 ${fmt(c.mk.price)}냥 · 상재 없음` : c.mk ? `육의전 ${fmt(c.mk.price)}냥 · ${day(c.mk.at)} ${c.mk.src === 'shared' ? `공유 (${c.mk.n}명)` : c.mk.src === 'screen' ? '읽음' : '입력'} · 상재 없음${c.base ? ` (상점가 ${fmt(c.base)}냥)` : ''}`
+      : c.base ? `기본가 ${fmt(c.base)}냥${Prices.noSangjae(it) ? ' · 무기라 상재 없음' : S.sangjae ? ' × 1.3' : ''}` + (info?.place ? ` · 물품취급 마을 중 최고가: ${info.place} (게임 날짜 ${info.gameDate})` : '') + (info ? ` · ${day(info.at)} ${info.shared ? `공유 (${info.n}명)` : '읽음'}` : '') : '화면 공유로 Shift 설명 창을 읽으면 들어갑니다') + ' · 눌러서 육의전 가격 넣기';
   }
   tr.querySelector('.m').textContent = c.money ? fmt(c.money) : '';
 }
@@ -159,11 +160,13 @@ function parseNyang(t){
 const SERVERS = ['백호','주작','현무','청룡','봉황','해태','세종','신구','단군','비호','태극','화랑','태왕']; // 거리니닷컴 서버 번호 1~13 순서
 $('server').innerHTML = '<option value="">고르기</option>' + SERVERS.map((n, i) => `<option value="${i + 1}">${n}</option>`).join('');
 $('server').value = S.server || '';
-$('server').onchange = () => { S.server = $('server').value; save(); };
+const srvHint = () => $('srvHint').hidden = !window.Share?.on || !!S.server;
+$('server').onchange = () => { S.server = $('server').value; save(); srvHint(); window.Share?.reload(); };
+addEventListener('load', srvHint);
 $('tableBox').addEventListener('click', ev => {
   const b = ev.target.closest('.pr'); if (!b) return;
   const tr = b.closest('tr'), it = tr.dataset.i, td = b.parentElement, mk = Prices.market(it);
-  td.innerHTML = `<div class="mkedit"><input type="text" class="n" value="${mk ? fmt(mk.price) : ''}" placeholder="육의전 가격" aria-label="육의전 가격" title="예: 67.78만 · 비우면 상점가">
+  td.innerHTML = `<div class="mkedit"><input type="text" class="n" value="${mk ? fmt(mk.price) : ''}" placeholder="육의전 가격" aria-label="육의전 가격" title="예: 67.78만 · ${mk && mk.src !== 'shared' && window.Share?.on ? '비우면 공유 가격, 없으면 상점가' : '비우면 상점가'}">
     ${S.server ? `<a href="https://gerinee.com/trade?server=${S.server}&q=${encodeURIComponent(it)}" target="_blank" rel="noopener noreferrer">시세 보기 ↗</a>` : '<small class="muted">위에서 서버를 고르면 시세 링크가 나옵니다</small>'}</div>`;
   const box = td.firstChild, inp = box.querySelector('input'); inp.focus(); inp.select();
   let fin = false;
@@ -344,8 +347,8 @@ setTheme(document.documentElement.dataset.theme || 'dark');
 // ---------- 시작 ----------
 $('date').value = today();
 drawSel();
-fetch('groups.json?v=202612191430').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612191430').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612191615').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612191615').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));
@@ -362,7 +365,7 @@ fetch('drops.json?v=202612191430').then(r => r.json()).then(data => {
   drawList(); drawTable();
 }).catch(() => { $('mlist').innerHTML = '<p class="warn">드랍 자료를 불러오지 못했습니다. 새로고침해 주세요.</p>'; });
 
-window.App = {applyResult, resolve, hasRow: (it, vid) => capRows.some(r => (it && r.item === it) || (vid && r.vid === vid)),
+window.App = {applyResult, resolve, server: () => S.server, hasRow: (it, vid) => capRows.some(r => (it && r.item === it) || (vid && r.vid === vid)),
   // 가방 이름을 고쳤을 때: 예전 이름에 넣었던 오늘 수량 지우기
   clearToday(it){ const d = today(); if ((S.days[d] || {})[it]?.now == null) return; setCount(d, it, 'now', null); save(); refreshAll(); }, items: () => ITEMS, selectedItems: () => [...new Set(S.selected.flatMap(m => (MON.get(m) || []).map(([i]) => ITEMS[i])))]};
 }

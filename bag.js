@@ -29,7 +29,13 @@ window.Bag = (() => {
   try { icons = JSON.parse(localStorage.getItem(KEY) || '[]'); for (const k of icons) k.item = baseName(k.item || ''); } catch (e) {}
   // 처음부터 아는 그림 (icons.json: {이름: 요약값 162개를 base64로}). 사용자가 붙인 이름이 먼저다
   let builtin = [];
-  fetch('icons.json?v=202612191430').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, v: 1, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
+  fetch('icons.json?v=202612191615').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, v: 1, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
+  let shared = []; // 다른 사람이 설명 창으로 확인한 그림 이름 [{f, item, n: 몇 명}]. 내 이름과 처음부터 아는 이름이 먼저다
+  // 이름을 바꿔 저장하고, 설명 창으로 확인했던 이름이 빠지면 올렸던 것도 거둔다
+  function setIcons(next){
+    for (const k of icons) if (k.v && !next.some(x => x.v && x.item === k.item && dist(x.f, k.f) < SAME)) window.Share?.icon(k.f, k.item, false);
+    icons = next; saveIcons();
+  }
   const saveIcons = () => { try { localStorage.setItem(KEY, JSON.stringify(icons)); } catch (e) {} };
 
   let last = null;          // 마지막으로 찾은 탭 그림 위치
@@ -130,8 +136,17 @@ window.Bag = (() => {
     let best = 2; const near = [];
     for (const k of [...icons, ...builtin]) { const d = dist(f, k.f); if (d < 2) { near.push([d, k]); best = Math.min(best, d); } }
     const list = near.filter(([d]) => d < best + SAME / 2).map(([, k]) => k), hand = list.find(k => !k.v);
-    return hand ? [hand.item] : [...new Set(list.map(k => k.item))];
+    if (hand) return [hand.item]; if (list.length) return [...new Set(list.map(k => k.item))];
+    return sharedNames(f);
   }
+  // 공유된 이름: 2명 이상 확인한 이름이 있으면 그것만 본다. 그래도 여럿이면 모르는 그림으로 두고 마우스를 한 번 올리게 한다
+  function sharedNames(f){
+    let best = 2; const near = [], by = new Map();
+    for (const k of shared) { const d = dist(f, k.f); if (d < 2) { near.push([d, k]); best = Math.min(best, d); } }
+    for (const [d, k] of near) if (d < best + SAME / 2) by.set(k.item, (by.get(k.item) || 0) + k.n);
+    const all = [...by], sure = all.filter(([, n]) => n >= 2); return (sure.length ? sure : all).map(([it]) => it);
+  }
+  const mine = (f, item) => [...icons, ...builtin].some(k => k.item === item && dist(k.f, f) < SAME);
   // 칸의 이름. undefined = 모름 (그림이 똑같은 물품이 여럿인데 이 칸이 어느 것인지 아직 모를 때도)
   function who(c){ const l = namesOf(c.f); return l.length < 2 ? l[0] : l.includes(c.name) ? c.name : undefined; }
 
@@ -275,25 +290,25 @@ window.Bag = (() => {
   function learn(f, item){
     const l = namesOf(f);
     if (l.length > 1 && l.includes(item)) { for (const row of R) for (const c of row) if (c.f && dist(c.f, f) < SAME && who(c) === undefined) c.name = item; return totals(); } // 그림이 똑같은 물품들 중에서 고른 것
-    icons = icons.filter(k => dist(k.f, f) >= SAME); icons.push({f, item}); saveIcons();
+    setIcons([...icons.filter(k => dist(k.f, f) >= SAME), {f, item}]);
     return totals();
   }
   // 설명 창의 이름 + 그림으로 확인한 이름. 그림이 똑같은 다른 물품도 이렇게 확인됐으면 둘 다 남기고 칸마다 구분한다
   function attach(c, item){
-    icons = icons.filter(k => dist(k.f, c.f) < SAME ? k.v && k.item !== item : k.item !== item); // 이 이름이 다른 그림에 잘못 붙어 있었으면 뗀다
-    icons.push({f: c.f, item, v: 1}); c.name = item; saveIcons();
+    setIcons([...icons.filter(k => dist(k.f, c.f) < SAME ? k.v && k.item !== item : k.item !== item), {f: c.f, item, v: 1}]); // 이 이름이 다른 그림에 잘못 붙어 있었으면 뗀다
+    c.name = item; window.Share?.icon(c.f, item, true);
   }
   // 설명 창에서 읽은 이름을, 그 설명 창의 큰 그림과 같은 가방 칸에 붙인다. 바뀐 게 있으면 새 totals, 없으면 null
   function nameHover(h, item){
     const c = findCell(h);
     if (!c) { if (h && h.pic && !R.some(row => row.some(c => c.f && who(c) === item))) { want.delete(item); want.set(item, h); if (want.size > 8) want.delete(want.keys().next().value); } return null; }
     want.delete(item); const was = who(c);
-    if (was === item) { pend = null; return null; }
+    if (was === item) { pend = null; if (!mine(c.f, item)) attach(c, item); return null; } // 공유로 알던 이름을 직접 확인했으면 내 것으로 남기고 한 명 더한다
     if (was !== undefined) { // 이미 다른 이름이면 같은 결과를 두 번 본 뒤에만 바꾼다
       const key = was + '|' + item; if (pend !== key) { pend = key; return null; }
     }
     pend = null; if (was) for (const row of R) for (const x of row) if (x.f && x !== c && dist(x.f, c.f) < SAME && who(x) === was) x.name = was; // 그림이 똑같은 다른 칸들은 옛 이름 그대로
-    attach(c, item); const shared = namesOf(c.f).length > 1; return {...totals(), was: shared ? '' : was || ''}; // was: 이 그림의 옛 이름
+    attach(c, item); const twin = namesOf(c.f).length > 1; return {...totals(), was: twin ? '' : was || ''}; // was: 이 그림의 옛 이름
   }
   // 고른 칸(sel)이 방금 설명 창을 띄운 칸(h)이 맞는지. 이미 이 이름이 붙은 칸이 있으면 아님
   function isHovered(h, sel, item){
@@ -301,5 +316,7 @@ window.Bag = (() => {
     const c = findCell(h); return !!c && dist(c.f, sel.f) < SAME;
   }
   return {read, learn, totals, nameHover, isHovered, origin: () => last && {x: last.x + GX, y: last.y + GY}, reset(){ R = []; unknown = []; last = null; want.clear(); missing.clear(); }, known: () => icons.length,
+    checked: () => icons.filter(k => k.v), // 설명 창으로 확인한 이름
+    setShared(list, all){ if (all) shared = []; for (const k of list) { const s = k.f.join(), old = shared.find(x => x.item === k.item && x.f.join() === s); if (old) old.n = k.n; else shared.push(k); } },
     forget(){ icons = []; saveIcons(); }};
 })();

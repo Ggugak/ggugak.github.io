@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="style.css?v=202612191430">
+<link rel="stylesheet" href="style.css?v=202612191615">
 <script>document.documentElement.dataset.theme = localStorage.getItem('gersang-theme') || 'dark';</script>
 </head>
 <body>
@@ -49,7 +49,7 @@
       <label class="datef">날짜 <input type="date" id="date" aria-label="날짜"></label>
       <button class="lnk" id="toToday">오늘</button>
       <span class="muted" id="prevInfo"></span>
-      <label class="datef srv" title="육의전 시세 보기에 쓰는 서버">서버 <select id="server"></select></label>
+      <label class="datef srv" title="육의전 가격을 나눠 보는 서버">서버 <select id="server"></select></label><span class="muted" id="srvHint" hidden>서버를 고르면 육의전 가격이 같이 나옵니다</span>
       <button class="btn alt" id="resetBtn">초기화</button>
     </div>
     <div id="resetBox" class="cnt" hidden></div>
@@ -85,10 +85,11 @@
   </section>
 </main>
 <datalist id="allItems"></datalist>
-<script src="prices.js?v=202612191430"></script>
-<script src="app.js?v=202612191430"></script>
-<script src="recognize.js?v=202612191430"></script>
-<script src="bag.js?v=202612191430"></script>
-<script src="screen.js?v=202612191430"></script>
+<script src="prices.js?v=202612191615"></script>
+<script src="app.js?v=202612191615"></script>
+<script src="recognize.js?v=202612191615"></script>
+<script src="bag.js?v=202612191615"></script>
+<script src="share.js?v=202612191615"></script>
+<script src="screen.js?v=202612191615"></script>
 </body>
 </html>

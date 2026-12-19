@@ -266,6 +266,7 @@ body{word-break:keep-all;overflow-wrap:break-word}
 /* 정산표 가격 칸: 눌러서 육의전 가격 넣기 */
 table.main .pr{background:none;border:0;font:inherit;cursor:pointer;padding:4px 8px;border-radius:8px}
 table.main .pr:hover{background:var(--soft)}
+.tag.old{opacity:.5}
 .pr .tag,td[data-o=unit] .tag{white-space:nowrap}
 .mkedit{display:flex;flex-direction:column;align-items:stretch;gap:4px;font-weight:400}
 .mkedit input.n{width:100%;min-width:104px;font-size:14px}
