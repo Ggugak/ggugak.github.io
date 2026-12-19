@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="style.css?v=202612191326">
+<link rel="stylesheet" href="style.css?v=202612191336">
 <script>document.documentElement.dataset.theme = localStorage.getItem('gersang-theme') || 'dark';</script>
 </head>
 <body>
@@ -50,7 +50,9 @@
       <button class="lnk" id="toToday">오늘</button>
       <span class="muted" id="prevInfo"></span>
       <label class="datef srv" title="육의전 시세 보기에 쓰는 서버">서버 <select id="server"></select></label>
+      <button class="btn alt" id="resetBtn">초기화</button>
     </div>
+    <div id="resetBox" class="cnt" hidden></div>
     <div class="row">
       <label class="c"><input type="checkbox" id="onlyHas"> 오늘 얻은 아이템만</label>
       <label class="c" title="고른 몬스터의 드랍표에 없지만 가방에서 읽은 아이템"><input type="checkbox" id="showBag" checked> 가방 아이템 포함</label>
@@ -83,10 +85,10 @@
   </section>
 </main>
 <datalist id="allItems"></datalist>
-<script src="prices.js?v=202612191326"></script>
-<script src="app.js?v=202612191326"></script>
-<script src="recognize.js?v=202612191326"></script>
-<script src="bag.js?v=202612191326"></script>
-<script src="screen.js?v=202612191326"></script>
+<script src="prices.js?v=202612191336"></script>
+<script src="app.js?v=202612191336"></script>
+<script src="recognize.js?v=202612191336"></script>
+<script src="bag.js?v=202612191336"></script>
+<script src="screen.js?v=202612191336"></script>
 </body>
 </html>

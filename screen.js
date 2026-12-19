@@ -99,7 +99,7 @@ async function readNow(force){
       if (!hit && bag?.hover && bag.tipAt) { const item = await Recognizer.tipName(c, bag.tipAt, {items: App.items()}); if (item) hit = {item}; } // Shift 없이 마우스만 올려도 이름은 나온다
       if (bag?.hover && hit) {
         const t = Bag.nameHover(bag.hover, hit.item);
-        if (t) { bag = {...bag, ...t}; const r = App.applyResult({inventory: t.inventory}); drawBag(bag, hit.item); parts.push(`가방 그림에 "${hit.item}" 이름을 붙였습니다` + (r.inv ? ` (수량 ${r.inv}개 반영)` : '')); }
+        if (t) { if (t.was && !t.inventory.some(x => x.item === t.was)) App.clearToday(t.was); bag = {...bag, ...t}; const r = App.applyResult({inventory: t.inventory}); drawBag(bag, hit.item); parts.push(`가방 그림에 "${hit.item}" 이름을 붙였습니다` + (r.inv ? ` (수량 ${r.inv}개 반영)` : '')); }
       }
       if (res.market) { const t = marketPrices(res.market); if (t.length) parts.push('육의전 최저가 ' + t.join(', ')); }
       if (!res.village && list) list.gone = true;
@@ -137,6 +137,8 @@ function drawBag(b, named){
     <p class="muted" style="margin:8px 0 0"><button class="lnk" id="bagReset">가방 다시 읽기</button></p>`;
   box.querySelector('.baglist').scrollTop = top;
 }
+// 초기화 버튼이 부른다: 이어 붙인 가방·읽은 창을 잊고 처음부터 다시 읽는다 (아이템 이름은 그대로)
+window.ScreenRead = {restart(){ window.Bag?.reset(); bagView = null; editing.clear(); bagKey = ''; list = null; lastGoods = null; yuk.clear(); lastSig = ''; $('bagBox').innerHTML = '<p class="muted">가방을 열면 여기에 아이템이 나옵니다.</p>'; }};
 function saveBagName(card){
   if (!bagView) return;
   const i = +card.dataset.u, u = bagView.list[i], inp = card.querySelector('input'), name = inp.value.trim();

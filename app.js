@@ -266,6 +266,32 @@ $('capBox').addEventListener('click', e => {
   if (e.target.id === 'capClear') { capRows = []; drawCap(); }
 });
 
+// ---------- 초기화 ----------
+// 1) 보고 있는 날짜의 수량만: 바로 되돌릴 수 있음. 가방이 열려 있으면 곧 다시 읽어 채운다  2) 전부: 이 브라우저의 기록을 모두 지움
+let wiped = null;
+function drawReset(mode){
+  const d = $('date').value, b = $('resetBox'); b.hidden = !mode;
+  if (mode === 'ask') b.innerHTML = `<b>무엇을 초기화할까요?</b>
+    <div class="row"><button class="btn" data-r="count">${d === today() ? '오늘' : esc(d)} 수량 다시 읽기</button><span class="muted">수량과 읽은 목록만 지웁니다. 가방을 열면 처음부터 다시 셉니다. 가격·아이템 이름·다른 날짜 기록은 남습니다.</span></div>
+    <div class="row"><button class="btn alt" data-r="all">전부 초기화</button><span class="muted">모든 날짜의 수량, 가격, 아이템 이름, 고른 몬스터까지 지웁니다.</span></div>
+    <button class="lnk" data-r="close">닫기</button>`;
+  if (mode === 'sure') b.innerHTML = `<b class="warn">정말 모두 지울까요? 되돌릴 수 없습니다.</b>
+    <div class="row"><button class="btn" data-r="yes">네, 모두 지우기</button><button class="btn alt" data-r="close">아니요</button></div>`;
+  if (mode === 'done') b.innerHTML = `${esc(wiped.d)} 수량을 초기화했습니다. 가방을 열면 다시 읽습니다. <button class="lnk" data-r="undo">되돌리기</button> <button class="lnk" data-r="close">닫기</button>`;
+}
+$('resetBtn').onclick = () => drawReset($('resetBox').hidden ? 'ask' : '');
+$('resetBox').onclick = e => {
+  const r = e.target.dataset.r; if (!r) return;
+  if (r === 'close') drawReset('');
+  if (r === 'count') {
+    const d = $('date').value; wiped = {d, day: S.days[d], cap: capRows}; delete S.days[d]; capRows = []; lastApply = null;
+    window.ScreenRead?.restart(); $('cntBox').innerHTML = ''; save(); drawCap(); drawTable(); refreshAll(); drawReset('done');
+  }
+  if (r === 'undo' && wiped) { if (wiped.day) S.days[wiped.d] = wiped.day; capRows = wiped.cap; wiped = null; save(); drawCap(); drawTable(); refreshAll(); drawReset(''); }
+  if (r === 'all') drawReset('sure');
+  if (r === 'yes') { const wipe = () => { for (const k of Object.keys(localStorage)) if (k.startsWith('gersang-calc-')) localStorage.removeItem(k); }; wipe(); addEventListener('pagehide', wipe); location.reload(); } // 화면 색만 남긴다
+};
+
 // ---------- 화면 색 ----------
 function setTheme(t){ document.documentElement.dataset.theme = t; try { localStorage.setItem('gersang-theme', t); } catch (e) {} document.querySelectorAll('#themes [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
 $('themes').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setTheme(b.dataset.t); };
@@ -274,8 +300,8 @@ setTheme(document.documentElement.dataset.theme || 'dark');
 // ---------- 시작 ----------
 $('date').value = today();
 drawSel();
-fetch('groups.json?v=202612191326').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612191326').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612191336').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612191336').then(r => r.json()).then(data => {
   ITEMS = data.items; MON = new Map(data.monsters); NORM = new Map(ITEMS.map(it => [norm(it), it]));
   $('allItems').innerHTML = ITEMS.map(it => `<option value="${esc(it)}">`).join('');
   drawList(); drawTable();

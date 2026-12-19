@@ -28,7 +28,7 @@ window.Bag = (() => {
   try { icons = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
   // 처음부터 아는 그림 (icons.json: {이름: 요약값 162개를 base64로}). 사용자가 붙인 이름이 먼저다
   let builtin = [];
-  fetch('icons.json?v=202612191326').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
+  fetch('icons.json?v=202612191336').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
   const saveIcons = () => { try { localStorage.setItem(KEY, JSON.stringify(icons)); } catch (e) {} };
 
   let last = null;          // 마지막으로 찾은 탭 그림 위치
@@ -112,18 +112,33 @@ window.Bag = (() => {
       for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const i = ((y0 + 4 + by * 4 + y) * W + x0 + 3 + bx * 4 + x) * 4; r += D[i]; g += D[i+1]; b += D[i+2]; }
       f.push(r >> 4, g >> 4, b >> 4);
     }
-    return {f, n: readCount(D, W, x0, y0), x0, y0, src};
+    const g = new Uint8Array(SW * SH); // 숫자가 적힌 아래쪽 띠의 밝기: 앞자리가 가려졌는지 볼 때 씀
+    for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) { const i = ((y0 + SY + y) * W + x0 + SX + x) * 4; g[y * SW + x] = (D[i] * 3 + D[i+1] * 6 + D[i+2]) / 10; }
+    return {f, g, n: readCount(D, W, x0, y0), x0, y0, src};
+  }
+  const SX = 5, SY = 26, SW = 34, SH = 15;
+  // 37이 7로 줄어 보일 때, 정말 줄었는지 마우스가 앞자리를 가렸는지: 정말 줄었으면 없어진 숫자 자리만 바뀌고 그 둘레 그림은 그대로다
+  function frontCovered(o, c){
+    if (!o.g || !c.g || o.n == null || c.n == null || o.n === c.n || !String(o.n).endsWith(String(c.n))) return false;
+    const end = Math.min(SW, 34 - 6 * String(c.n).length + 5 - SX); let diff = 0;
+    for (let y = 0; y < SH; y++) for (let x = 0; x < end; x++) {
+      if (Math.abs(o.g[y * SW + x] - c.g[y * SW + x]) < 20) continue;
+      let digit = false; for (let b = -2; b <= 2 && !digit; b++) for (let a = -2; a <= 2; a++) { const X = x + a, Y = y + b; if (X >= 0 && Y >= 0 && X < SW && Y < SH && o.g[Y * SW + X] > 190) { digit = true; break; } }
+      if (!digit) diff++;
+    }
+    return diff >= 4;
   }
   const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
   function who(f){ let best = 3, it; for (const list of [icons, builtin]) { for (const k of list) { const d = dist(f, k.f); if (d < best) { best = d; it = k.item; } } if (it !== undefined) break; } return it; } // undefined = 모름
 
   // 다 없어진 아이템: 보이던 칸에서 사라지고 3초 넘게 다른 칸에도 없으면 한 번만 0개로 알린다 (마우스로 잠깐 집어 든 것과 구분)
   const missing = new Map(); // 아이템 → 처음 안 보인 시각
-  const present = () => { const s = new Set(); for (const row of R) if (row) for (const c of row) if (c && c.f) { const it = who(c.f); if (it) s.add(it); } return s; };
-  function soldOut(before){
+  const present = () => { const s = new Map(); R.forEach(row => row && row.forEach((c, i) => { if (c && c.f) { const it = who(c.f); if (it) { if (!s.has(it)) s.set(it, []); s.get(it).push([row, i]); } } })); return s; };
+  function soldOut(before, oldRows){
     const now = present(), t = Date.now(), out = [];
-    for (const it of before) if (!now.has(it) && !missing.has(it)) missing.set(it, t);
-    for (const [it, at] of missing) if (now.has(it)) missing.delete(it); else if (t - at >= 3000) { missing.delete(it); out.push({name: it, item: it, count: 0, sure: true}); }
+    for (const [it, at] of before) if (!now.has(it) && !missing.has(it)) missing.set(it, {t, at: at.map(([row, i]) => [oldRows.indexOf(row), i])});
+    const covered = at => at.some(([r, i]) => { const c = R[r] && R[r][i]; return c && (c.hid || (c.f && who(c.f) === undefined)); });
+    for (const [it, {t: at, at: cells}] of missing) if (now.has(it)) missing.delete(it); else if (covered(cells)) continue; else if (t - at >= 3000) { missing.delete(it); out.push({name: it, item: it, count: 0, sure: true}); }
     return out;
   }
 
@@ -135,12 +150,14 @@ window.Bag = (() => {
       for (let i = 0; i < COLS; i++) { const x = a[i], y = b[i]; if (y.hid || x.hid) continue; if (!x.empty) real++; if ((x.empty && y.empty) || (x.f && y.f && dist(x.f, y.f) < 3)) m++; }
       return real >= 2 && m >= Math.min(5, b.filter(c => !c.hid).length - 1) && m >= 2;
     };
-    let bestK = null, bestS = 0;
+    // 빈칸이 많아 같은 줄이 하나뿐일 때: 겹치는 줄에 어긋나는 칸이 하나도 없으면 믿는다
+    const agrees = (a, b) => a.every((x, i) => { const y = b[i]; return x.hid || y.hid || (x.empty && y.empty) || (x.f && y.f && dist(x.f, y.f) < 3); });
+    let bestK = null, bestS = 0, clean = false;
     for (let k = -(ROWS - 1); k <= R.length; k++) {
-      let s = 0; for (let r = 0; r < ROWS; r++) { const old = R[k + r]; if (old && sameRow(old, V[r])) s++; }
-      if (s > bestS) { bestS = s; bestK = k; }
+      let s = 0, n = 0, ok = true; for (let r = 0; r < ROWS; r++) { const old = R[k + r]; if (!old) continue; n++; if (sameRow(old, V[r])) s++; if (!agrees(old, V[r])) ok = false; }
+      if (s > bestS || (s === bestS && s && ok && !clean)) { bestS = s; bestK = k; clean = ok && n >= 2; }
     }
-    return bestS >= 2 ? bestK : null;
+    return bestS >= 2 || (bestS === 1 && clean) ? bestK : null;
   }
 
   function read(canvas){
@@ -167,22 +184,32 @@ window.Bag = (() => {
     const tipAt = tip ? {x: tip.x, y: tip.y} : null;
     if (k == null && tip) return {...totals(), note, hover: hoverAt(curK), tip: true, tipAt, sel}; // 가려서 위치를 못 맞추면 수량은 그대로
     if (k == null) { if (R.length) note = '가방 위치를 맞추지 못해 새로 읽었습니다.'; R = []; k = 0; want.clear(); missing.clear(); }
-    const before = present();
+    const before = present(), came = []; // came: 전과 다른 아이템이 새로 나타난 칸 [새 칸, 옛 칸]
     if (k < 0) want = new Map([...want].map(([p, it]) => { const [r, c] = p.split(',').map(Number); return [(r - k) + ',' + c, it]; }));
     while (k < 0) { R.unshift(null); k++; }
+    const oldRows = [...R];
     for (let r = 0; r < ROWS; r++) {
       const old = R[k + r], row = V[r].map((c, i) => {
         if (c.hid) return old && old[i] ? old[i] : {hid: true};
         // 가려져서 숫자를 못 읽은 칸은 전에 읽은 값을 그대로 둔다
         if (!c.empty && c.n == null && old && old[i] && !old[i].empty && old[i].n != null) return old[i];
+        // 마우스가 앞자리를 가려 37이 7로 읽힌 경우: 전에 읽은 값을 지킨다
+        const o = old && old[i]; if (o && o.f && c.f && dist(o.f, c.f) < 3 && frontCovered(o, c)) return o;
         if (c.f) c.img = thumb(c);
         delete c.src; return c;
       });
+      if (old) row.forEach((c, i) => { if (c.f && c.n != null && old[i] && !old[i].hid && old[i] !== c && !(old[i].f && dist(old[i].f, c.f) < 3)) came.push([c, old[i]]); });
       R[k + r] = row;
+    }
+    // 안 보이는 줄에 있던 아이템이 보이는 칸으로 옮겨 왔으면 옛 자리를 비운다 (두 번 세지 않게). 자리를 맞바꾼 경우 그 자리엔 밀려난 아이템을 둔다
+    for (const [c, was] of came) for (let r = 0, done = false; r < R.length && !done; r++) {
+      if (!R[r] || (r >= k && r < k + ROWS)) continue;
+      const i = R[r].findIndex(x => x && x.f && x.n === c.n && dist(x.f, c.f) < 3);
+      if (i >= 0) { const still = was.f && R.slice(k, k + ROWS).some(row => row.some(x => x.f && dist(x.f, was.f) < 3)); R[r][i] = was.f && !still ? was : {empty: true}; done = true; }
     }
     R = R.filter(Boolean); curK = Math.max(0, k);
     for (const [p, item] of want) { const [r, c] = p.split(',').map(Number), x = R[r] && R[r][c]; if (x && x.f) { want.delete(p); if (who(x.f) !== item) learn(x.f, item); } }
-    const t = totals(); t.inventory.push(...soldOut(before));
+    const t = totals(); t.inventory.push(...soldOut(before, oldRows));
     return {...t, note, hover: hoverAt(curK), tip: !!tip, tipAt, sel};
   }
   function thumb(c){
@@ -222,7 +249,7 @@ window.Bag = (() => {
       const key = h.row + ',' + h.col + ',' + item;
       if (pend !== key) { pend = key; return null; }
     }
-    pend = null; return learn(c.f, item);
+    pend = null; return {...learn(c.f, item), was: cur || ''}; // was: 이 그림의 옛 이름
   }
   // 고른 칸(sel)이 방금 설명 창을 띄운 칸(h)이 맞는지. 이미 이 이름이 붙은 칸이 있으면 아님, 칸이 애매하면 색이 가장 닮은 칸일 때만
   function isHovered(h, sel, item){
