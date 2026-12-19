@@ -29,7 +29,7 @@ window.Bag = (() => {
   try { icons = JSON.parse(localStorage.getItem(KEY) || '[]'); for (const k of icons) k.item = baseName(k.item || ''); } catch (e) {}
   // 처음부터 아는 그림 (icons.json: {이름: 요약값 162개를 base64로}). 사용자가 붙인 이름이 먼저다
   let builtin = [];
-  fetch('icons.json?v=202612191615').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, v: 1, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
+  fetch('icons.json?v=202612192059').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, v: 1, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
   let shared = []; // 다른 사람이 설명 창으로 확인한 그림 이름 [{f, item, n: 몇 명}]. 내 이름과 처음부터 아는 이름이 먼저다
   // 이름을 바꿔 저장하고, 설명 창으로 확인했던 이름이 빠지면 올렸던 것도 거둔다
   function setIcons(next){

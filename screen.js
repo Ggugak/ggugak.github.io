@@ -86,11 +86,12 @@ function marketPrices(m){
 async function readNow(force){
   if (busy) return; busy = true;
   try {
-    const c = await grab(); if (!c || !stream) { busy = false; return; }
+    const raw = await grab(); if (!raw || !stream) { busy = false; return; }
     $('live').textContent = `● 실시간 읽는 중 · ${new Date().toLocaleTimeString('ko-KR')}`;
     // 요약값이 같아도 작은 변화(개수 등)를 놓치지 않게 4초에 한 번은 꼭 읽는다
-    const sig = signature(c); if (!force && sig === lastSig && Date.now() - lastRead < 4000) { busy = false; return; }
+    const sig = signature(raw); if (!force && sig === lastSig && Date.now() - lastRead < 4000) { busy = false; return; }
     lastSig = sig; lastRead = Date.now();
+    const c = window.Unscale ? Unscale.native(raw) : raw; // 게임 해상도를 바꿔 늘어난 화면이면 원래 크기로 되살려 읽는다
     const parts = [];
     // 가방: 숫자 모양 비교라 빠르다 (0.1초 안팎, 추측)
     let bag = window.Bag && Bag.read(c);

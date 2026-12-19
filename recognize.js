@@ -20,7 +20,7 @@ window.Recognizer = (() => {
   }
   async function loadGlyphs(items){
     if (index && index.items === items) return;
-    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612191615').then(r => r.json()).then(raw => {
+    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612192059').then(r => r.json()).then(raw => {
       // 글자마다 12줄: 온각 3자리 16진수, 반각(영문·숫자) 2자리
       const out = {}, full = new Map(), halfM = new Map();
       for (const [ch, h] of Object.entries(raw)) {
@@ -95,7 +95,8 @@ window.Recognizer = (() => {
       while (st.length) {
         const q = st.pop(), cx = q % cw, cy = q / cw | 0;
         b.n += cnt[q]; b.x0 = Math.min(b.x0, cx * S); b.y0 = Math.min(b.y0, cy * S); b.x1 = Math.max(b.x1, cx * S + S); b.y1 = Math.max(b.y1, cy * S + S);
-        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[2,0],[-2,0]]) { const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue; const nk = ny * cw + nx; if (!seen[nk] && cnt[nk] >= 2) { seen[nk] = 1; st.push(nk); } }
+        // 3칸: "판매가격 :" 앞 빈틈이 칸 경계에 걸리면 줄이 둘로 끊겨 가격을 놓쳤다 (8번에 1번꼴)
+        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[2,0],[-2,0],[3,0],[-3,0]]) { const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue; const nk = ny * cw + nx; if (!seen[nk] && cnt[nk] >= 2) { seen[nk] = 1; st.push(nk); } }
       }
       if (b.n >= 40 && b.x1 - b.x0 >= 40 && b.y1 - b.y0 <= 24) out.push(b);
     }
@@ -266,7 +267,7 @@ window.Recognizer = (() => {
   // 이 창의 줄은 다른 창(굴림체 12점)과 달리 굴림 11점이고 글자마다 폭이 다르다 → 전용 글자 모양(glyphs11.json)으로 읽는다
   let G11 = null, loading11 = null;
   async function load11(){
-    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612191615').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
+    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612192059').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
       const all = Object.entries(raw).map(([ch, [w, h]]) => ({ch, w, cols: Array.from({length: w}, (_, x) => { let v = 0; for (let y = 0; y < 13; y++) if (parseInt(h.slice(y*4, y*4+4), 16) >> (15 - x) & 1) v |= 1 << y; return v; })}));
       return {num: all.filter(g => /[\d,]/.test(g.ch)), date: all.filter(g => /[\d\-: ]/.test(g.ch)), all};
     }).catch(e => { loading11 = null; throw e; }));
