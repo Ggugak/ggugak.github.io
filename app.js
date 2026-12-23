@@ -3,6 +3,16 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => Math.round(n).toLocaleString('ko-KR');
+// 펴지는 단추(날짜·서버·테마): 커서를 대면 펴진다(style.css). 휴대폰과 자판에서는 눌러서 편다
+const drops = [...document.querySelectorAll('.drop')], dropBtn = el => el.querySelector('.tnow');
+const openDrop = (el, on) => { for (const x of drops) { const o = on && x === el; x.classList.toggle('open', o); dropBtn(x).setAttribute('aria-expanded', o); } el.classList.remove('shut'); };
+const shutDrop = el => { openDrop(el, false); if (el.contains(document.activeElement)) dropBtn(el).focus({preventScroll: true}); el.classList.add('shut'); }; // 고른 뒤에는 커서가 떠날 때까지 접어 둔다
+for (const el of drops) {
+  dropBtn(el).onclick = () => openDrop(el, !el.classList.contains('open'));
+  el.addEventListener('mouseleave', () => openDrop(el, false));
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') shutDrop(el); });
+}
+document.addEventListener('click', e => { const p = e.composedPath(); for (const el of drops) if (el.classList.contains('open') && !p.includes(el)) openDrop(el, false); });
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
 const KEY = 'gersang-calc-mine-v1';
 
@@ -22,6 +32,26 @@ const elemOf = n => { const m = n.normalize('NFKC').replace(/\s*\[.*\]$/, '').ma
 const ELEM_NAME = {전체: '전체', 火: '화(火)', 水: '수(水)', 風: '풍(風)', 雷: '뇌(雷)', 土: '토(土)', 무: '무속성'};
 $('elems').innerHTML = ELEMS.map(e => `<button class="el${e === elem ? ' on' : ''}" data-e="${e}" title="${ELEM_NAME[e]}" aria-label="${ELEM_NAME[e]}" aria-pressed="${e === elem}"></button>`).join('');
 $('elems').onclick = ev => { const b = ev.target.closest('[data-e]'); if (!b) return; elem = b.dataset.e; [...$('elems').children].forEach(c => { c.classList.toggle('on', c === b); c.setAttribute('aria-pressed', c === b); }); drawList(); };
+// 드랍률 탭: 왼쪽에서 몬스터를 누르면 오른쪽에 아이템별 확률(높은 순). 상재 탭에서 고른 몬스터와는 별개
+let RATES = new Map(), rateOf = '';
+const pct = r => +(r * 100).toPrecision(6) + '%';
+function drawRates(){
+  if (!RATES.size) return;
+  if (!rateOf) rateOf = S.selected.find(n => RATES.has(n)) || [...MON.keys()][0];
+  const q = $('rq').value.trim();
+  $('rlist').innerHTML = [...MON.keys()].filter(n => !q || n.includes(q)).sort((a, b) => a.includes('[도감 외') - b.includes('[도감 외')).map(n => `<button data-r="${esc(n)}" aria-pressed="${n === rateOf}" class="${n === rateOf ? 'on' : ''}">${esc(n)}</button>`).join('') || '<p class="muted">찾는 몬스터가 없습니다.</p>';
+  drawRate();
+}
+function drawRate(){
+  $('rbox').innerHTML = `<h2>${esc(rateOf)}</h2><ul class="rates">${RATES.get(rateOf).map(([it, r, solo]) => `<li><span>${esc(it)}${solo ? ' <em>솔로</em>' : ''}</span><b>${pct(r)}</b></li>`).join('')}</ul><p class="muted">참고용 · 실제와 다를 수 있음</p>`;
+}
+$('rq').oninput = drawRates;
+$('rlist').onclick = ev => {
+  const b = ev.target.closest('[data-r]'); if (!b) return; rateOf = b.dataset.r;
+  for (const x of $('rlist').children) { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }
+  drawRate(); $('rbox').scrollTop = 0;
+  if (matchMedia('(max-width:860px)').matches) $('rbox').scrollIntoView({block: 'start', behavior: 'smooth'}); // 휴대폰은 결과가 목록 아래에 있음
+};
 function drawList(){
   if (!MON.size) return;
   const q = $('q').value.trim(), hide = $('hideExtra').checked, out = [];
@@ -30,7 +60,7 @@ function drawList(){
     if (hide && /\[도감 외/.test(n)) continue;
     if (elem !== '전체' && elemOf(n) !== elem) continue;
     const mt = mates(n);
-    out.push(`<button data-m="${esc(n)}" class="${S.selected.includes(n) ? 'on' : ''}"><span>${esc(n)}${mt.length ? `<em>+ ${esc(mt.join(', '))}</em>` : ''}</span><small>${d.length}종</small></button>`);
+    out.push(`<button data-m="${esc(n)}" class="${S.selected.includes(n) ? 'on' : ''}"><span>${esc(n)}${mt.length ? `<em>+ ${esc(mt.join(', '))}</em>` : ''}</span></button>`);
   }
   $('mlist').innerHTML = out.join('') || '<p class="muted">찾는 몬스터가 없습니다.</p>';
 }
@@ -129,12 +159,23 @@ function refreshAll(){
   document.querySelectorAll('.sjToggle').forEach(x => x.checked = !!S.sangjae);
   drawTotal();
 }
+const two = n => String(n).padStart(2, '0'), WEEK = '일월화수목금토';
+let calM = '', calD = '', calKey = '';
+function drawDay(){
+  const d = $('date').value, t = today(); if (!d) return; if (d !== calD) { calD = d; calM = d.slice(0, 7); }
+  const has = new Set(Object.keys(S.days).filter(x => x.startsWith(calM) && Object.values(S.days[x]).some(e => e.now != null)));
+  const key = [d, t, calM, ...has].join(); if (key === calKey) return; calKey = key;
+  const [y, m, n] = d.split('-').map(Number), [cy, cm] = calM.split('-').map(Number), first = new Date(cy, cm - 1, 1).getDay(), last = new Date(cy, cm, 0).getDate();
+  $('dateNow').textContent = `${y === +t.slice(0, 4) ? '' : y + '년 '}${m}월 ${n}일 (${d === t ? '오늘' : WEEK[new Date(y, m - 1, n).getDay()]})`;
+  $('cal').innerHTML = `<div class="calhd"><button data-mv="-1" aria-label="이전 달">‹</button><b>${cy}년 ${cm}월</b><button data-mv="1" aria-label="다음 달">›</button></div><div class="calg">${[...WEEK].map(w => `<small>${w}</small>`).join('')}${'<i></i>'.repeat(first)}${Array.from({length: last}, (_, i) => { const x = `${calM}-${two(i + 1)}`; return `<button data-d="${x}" class="${x === d ? 'on ' : ''}${x === t ? 'now ' : ''}${has.has(x) ? 'has' : ''}" aria-label="${cm}월 ${i + 1}일${has.has(x) ? ', 기록 있음' : ''}" aria-pressed="${x === d}">${i + 1}</button>`; }).join('')}</div>`;
+}
 function drawTotal(){
+  drawDay();
   const d = $('date').value; let t = 0, np = 0;
   const ds = dropSet();
   for (const it of Object.keys(S.days[d] || {})) { if (!counted(it, ds)) continue; const c = calc(it); if (c.gain > 0) { if (!c.unit) np++; t += c.money; } }
   $('total').textContent = fmt(t) + ' 냥';
-  $('sumLab').textContent = (d === today() ? '오늘' : d) + ' 총 판매금액' + (S.sangjae ? ' (상재 포함)' : '') + (np ? ` · 가격 없는 아이템 ${np}개` : '');
+  $('sumLab').textContent = '총 판매금액' + (np ? ` · 가격 없는 아이템 ${np}개` : '');
   const pd = Object.keys(S.days).filter(x => x < d && Object.keys(S.days[x]).length).sort();
   $('prevInfo').textContent = pd.length ? '' : '전날 기록 없음';
   window.Tabs?.changed(); // 다른 탭(1시간·히스토리·인벤토리)도 같이 다시 계산
@@ -164,10 +205,13 @@ function parseNyang(t){
   return m ? Math.round((+m[1] || 0) * 1e8 + (+m[2] || 0) * 1e4 + (+m[3] || 0)) : NaN;
 }
 const SERVERS = ['백호','주작','현무','청룡','봉황','해태','세종','신구','단군','비호','태극','화랑','태왕']; // 거리니닷컴 서버 번호 1~13 순서
-$('server').innerHTML = '<option value="">고르기</option>' + SERVERS.map((n, i) => `<option value="${i + 1}">${n}</option>`).join('');
-$('server').value = S.server || '';
-const srvHint = () => $('srvHint').hidden = !window.Share?.on || !!S.server;
-$('server').onchange = () => { S.server = $('server').value; save(); srvHint(); window.Share?.reload(); };
+$('srvs').innerHTML = ['고르지 않음', ...SERVERS].map((n, i) => `<button data-s="${i || ''}">${n}</button>`).join('');
+const srvHint = () => {
+  $('srvHint').hidden = !window.Share?.on || !!S.server; $('srvNow').textContent = S.server ? SERVERS[S.server - 1] + ' 서버' : '서버 고르기';
+  for (const b of $('srvs').children) { const on = b.dataset.s === String(S.server || ''); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+};
+$('srvs').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; S.server = b.dataset.s; save(); srvHint(); refreshAll(); shutDrop($('srvDrop')); window.Share?.reload(); };
+srvHint();
 addEventListener('load', srvHint);
 $('tableBox').addEventListener('click', ev => {
   const b = ev.target.closest('.pr'); if (!b) return;
@@ -190,8 +234,15 @@ $('tableBox').addEventListener('click', ev => {
 });
 // 상재 스위치(각 계산기 맨 위)는 모두 같이 움직인다
 document.addEventListener('change', e => { if (e.target.classList?.contains('sjToggle')) { S.sangjae = e.target.checked; save(); refreshAll(); drawCap(); } });
-$('toToday').onclick = () => { $('date').value = today(); drawTable(); };
-$('date').onchange = drawTable; $('onlyHas').onchange = drawTable; $('iq').oninput = drawTable;
+// 날짜: 단추에 커서를 대면 달력이 펴진다. 기록이 있는 날은 점으로 표시
+const pickDay = d => { $('date').value = d; drawTable(); drawDay(); shutDrop($('dateDrop')); };
+$('toToday').onclick = () => pickDay(today());
+$('cal').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.d) return pickDay(b.dataset.d);
+  const [y, m] = calM.split('-').map(Number), n = new Date(y, m - 1 + +b.dataset.mv, 1); calM = `${n.getFullYear()}-${two(n.getMonth() + 1)}`; drawDay();
+  $('cal').querySelector(`[data-mv="${b.dataset.mv}"]`).focus({preventScroll: true});
+};
+$('onlyHas').onchange = drawTable; $('iq').oninput = drawTable;
 $('showBag').checked = S.showBag !== false;
 $('showBag').onchange = () => { S.showBag = $('showBag').checked; save(); drawTable(); };
 Prices.onChange(refreshAll);
@@ -372,19 +423,19 @@ $('resetBox').onclick = e => {
 };
 
 // ---------- 화면 색 ----------
-function setTheme(t){ document.documentElement.dataset.theme = t; try { localStorage.setItem('gersang-theme', t); } catch (e) {} document.querySelectorAll('#themes [data-t]').forEach(b => { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-pressed', b.dataset.t === t); }); $('themeNow').firstElementChild.dataset.c = t; }
-// 커서를 대면 목록이 펴진다(style.css). 휴대폰과 자판에서는 눌러서 편다
-const openThemes = on => { $('themes').classList.toggle('open', on); $('themeNow').setAttribute('aria-expanded', on); };
-$('themes').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { setTheme(b.dataset.t); openThemes(false); } else if (e.target.closest('#themeNow')) openThemes(!$('themes').classList.contains('open')); };
-document.addEventListener('click', e => { if (!e.target.closest('#themes')) openThemes(false); });
-$('themes').addEventListener('keydown', e => { if (e.key === 'Escape') { openThemes(false); $('themeNow').focus(); } });
+function setTheme(t){ document.documentElement.dataset.theme = t; try { localStorage.setItem('gersang-theme', t); } catch (e) {} document.querySelectorAll('#themes [data-t]').forEach(b => { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-pressed', b.dataset.t === t); }); }
+// 글꼴 고르기: 테마처럼 이 브라우저에만 기억(직접 고른 때만 저장). 설정창은 바꾼 모습을 보며 고르게 닫지 않는다
+function setFont(f, keep) { const bs = [...document.querySelectorAll('#themes [data-f]')]; if (!bs.some(b => b.dataset.f === f)) f = 'hanseok'; document.documentElement.dataset.font = f; if (keep) try { localStorage.setItem('gersang-font', f); } catch (e) {} for (const b of bs) { b.classList.toggle('on', b.dataset.f === f); b.setAttribute('aria-pressed', b.dataset.f === f); } }
+$('themes').addEventListener('click', e => { const b = e.target.closest('[data-t],[data-f]'); if (b) b.dataset.t ? setTheme(b.dataset.t) : setFont(b.dataset.f, true); });
+for (const ev of ['mouseenter', 'focusin', 'click']) $('themes').addEventListener(ev, () => $('themes').classList.add('seen'), {once: true});
 setTheme(document.documentElement.dataset.theme || 'dark');
+setFont(document.documentElement.dataset.font);
 
 // ---------- 시작 ----------
-$('date').value = today();
+$('date').value = today(); drawDay();
 drawSel();
-fetch('groups.json?v=202612240342').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612240342').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612240502').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612240502').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));
@@ -392,6 +443,7 @@ fetch('drops.json?v=202612240342').then(r => r.json()).then(data => {
   // 목록은 가나다순. 이름이 같고 속성만 다르면 위 단추와 같은 火水風雷土 순
   const bare = m => m.normalize('NFKC').replace(/\s*\[도감 외.*\]$/, '').replace(/\([火水風雷土地]\)$/, ''), el = m => ELEMS.indexOf(elemOf(m));
   data.monsters.sort(([a], [b]) => bare(a).localeCompare(bare(b), 'ko', {numeric: true}) || el(a) - el(b));
+  RATES = new Map(data.monsters.map(([m, list]) => [m, list.map(([i, r]) => { const b = baseName(data.items[i]); return [b, r, b !== data.items[i]]; }).sort((a, b) => b[1] - a[1])]));
   MON = new Map(data.monsters.map(([m, list]) => {
     const own = new Map(); for (const solo of [false, true]) for (const [i, r] of list) { const b = baseName(data.items[i]); if ((b !== data.items[i]) === solo && !own.has(at.get(b))) own.set(at.get(b), r); }
     return [m, [...own]];
@@ -401,10 +453,10 @@ fetch('drops.json?v=202612240342').then(r => r.json()).then(data => {
   addItems([...MORE_ITEMS, ...(S.extra || [])]);
   // 유물지도는 모든 몬스터의 드랍 목록에 넣는다 (사용자 지정 2026-12-19). 확률은 모름
   const maps = MAP_DROPS.map(n => [ITEMS.indexOf(n), null]); for (const list of MON.values()) list.push(...maps);
-  drawList(); drawCap(); drawTable(); refreshAll();
+  drawList(); drawCap(); drawTable(); refreshAll(); drawRates();
 }).catch(() => { $('mlist').innerHTML = '<p class="warn">드랍 자료를 불러오지 못했습니다. 새로고침해 주세요.</p>'; });
 
-window.App = {applyResult, resolve, priceOf, inTotal(){ const ds = dropSet(); return it => counted(it, ds); }, days: () => S.days, sangjae: () => !!S.sangjae, today, server: () => S.server, hasRow: (it, vid) => capRows.some(r => !r.pre && ((it && r.item === it) || (vid && r.vid === vid))),
+window.App = {drawRates, applyResult, resolve, priceOf, inTotal(){ const ds = dropSet(); return it => counted(it, ds); }, days: () => S.days, sangjae: () => !!S.sangjae, today, server: () => S.server, hasRow: (it, vid) => capRows.some(r => !r.pre && ((it && r.item === it) || (vid && r.vid === vid))),
   // 가방 이름을 고쳤을 때: 예전 이름에 넣었던 오늘 수량 지우기
   clearToday(it){ const d = today(); if ((S.days[d] || {})[it]?.now == null) return; setCount(d, it, 'now', null); save(); refreshAll(); }, items: () => ITEMS, selectedItems: () => [...new Set(S.selected.flatMap(m => (MON.get(m) || []).map(([i]) => ITEMS[i])))]};
 }

@@ -8,7 +8,7 @@ window.Tabs = (() => {
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
   // ---------- 탭 바꾸기 (주소 끝의 #hour 등으로도 바로 열림) ----------
-  const NAMES = ['calc', 'hour', 'inv', 'hist'];
+  const NAMES = ['calc', 'hour', 'inv', 'hist', 'rate'];
   let cur = '';
   function show(t){
     if (!NAMES.includes(t)) t = 'calc';
@@ -23,7 +23,7 @@ window.Tabs = (() => {
     show(NAMES[(NAMES.indexOf(cur) + d + NAMES.length) % NAMES.length]); $('t-' + cur).focus();
   };
   addEventListener('hashchange', () => show(location.hash.slice(1)));
-  const draw = () => { if (cur === 'hour') { drawHour(); drawPast(); } if (cur === 'hist') drawHist(); if (cur === 'inv') drawInv(); };
+  const draw = () => { if (cur === 'hour') { drawHour(); drawPast(); } if (cur === 'hist') drawHist(); if (cur === 'inv') drawInv(); if (cur === 'rate') App.drawRates(); };
 
   // ---------- 시간당 상재 ----------
   // run: {asked, start(가방을 처음 읽은 때), end, late(끝난 뒤 가방을 다시 읽기 시작한 때), recs}
