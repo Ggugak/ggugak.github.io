@@ -296,6 +296,9 @@ window.Tabs = (() => {
     d.querySelector('summary').addEventListener('click', () => { fold[id] = !d.open; try { localStorage.setItem(FOLD, JSON.stringify(fold)); } catch (e) {} });
   }
 
+  // 탭 줄 높이(타이머가 켜지면 한 줄 높아짐)를 알려 주어 시간 알림 띠가 바로 밑에 붙게 한다
+  const bar = document.querySelector('.tabbar'); new ResizeObserver(() => document.documentElement.style.setProperty('--tb', bar.offsetHeight + 'px')).observe(bar);
+
   // app.js가 드랍 자료를 받기 전에도 문제없지만, 가격 이름을 옮긴 뒤에 처음 그리도록 한 박자 늦춘다
   setTimeout(() => { show(location.hash.slice(1)); if (H.run) { startClock(); addEventListener('pointerdown', sound, {once: true}); } }, 0);
   return {track, bag, changed, edited, show, _test: {H, PR, count, daily, finish}};
