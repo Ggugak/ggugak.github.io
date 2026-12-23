@@ -9,12 +9,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="style.css?v=202612240323">
+<link rel="stylesheet" href="style.css?v=202612240340">
 <script>document.documentElement.dataset.theme = localStorage.getItem('gersang-theme') || 'dark';</script>
 </head>
 <body>
 <header>
-  <h1><img src="art-title.webp?v=202612240323" width="1000" height="280" alt="상재 계산기"></h1>
+  <h1>해성그룹 상재 계산기</h1>
 </header>
 <div class="tabbar">
 <nav class="tabs" id="tabs" role="tablist" aria-label="기능 고르기">
@@ -23,8 +23,16 @@
   <button role="tab" id="t-inv" data-tab="inv" aria-controls="p-inv">인벤토리</button>
   <button role="tab" id="t-hist" data-tab="hist" aria-controls="p-hist">상재 히스토리</button>
 </nav>
-  <div class="themes" id="themes" role="group" aria-label="화면 색">
-    <button data-t="dark" title="다크" aria-label="다크"></button><button data-t="gray" title="라이트" aria-label="라이트"></button><button data-t="blue" title="파랑" aria-label="파랑"></button><button data-t="red" title="빨강" aria-label="빨강"></button><button data-t="yellow" title="노랑" aria-label="노랑"></button><button data-t="green" title="초록" aria-label="초록"></button>
+  <div class="themes" id="themes">
+    <button class="tnow" id="themeNow" aria-expanded="false" aria-controls="themeList"><i class="dot"></i>화면 색</button>
+    <div class="tlist" id="themeList" role="group" aria-label="화면 색">
+      <button data-t="dark"><i class="dot" data-c="dark"></i>다크</button>
+      <button data-t="gray"><i class="dot" data-c="gray"></i>라이트</button>
+      <button data-t="blue"><i class="dot" data-c="blue"></i>파랑</button>
+      <button data-t="red"><i class="dot" data-c="red"></i>빨강</button>
+      <button data-t="yellow"><i class="dot" data-c="yellow"></i>노랑</button>
+      <button data-t="green"><i class="dot" data-c="green"></i>초록</button>
+    </div>
   </div>
 </div>
 <div id="alarm" class="alarm" role="alert" hidden></div>
@@ -121,13 +129,13 @@
   </div>
 </main>
 <datalist id="allItems"></datalist>
-<script src="prices.js?v=202612240323"></script>
-<script src="app.js?v=202612240323"></script>
-<script src="recognize.js?v=202612240323"></script>
-<script src="bag.js?v=202612240323"></script>
-<script src="share.js?v=202612240323"></script>
-<script src="unscale.js?v=202612240323"></script>
-<script src="tabs.js?v=202612240323"></script>
-<script src="screen.js?v=202612240323"></script>
+<script src="prices.js?v=202612240340"></script>
+<script src="app.js?v=202612240340"></script>
+<script src="recognize.js?v=202612240340"></script>
+<script src="bag.js?v=202612240340"></script>
+<script src="share.js?v=202612240340"></script>
+<script src="unscale.js?v=202612240340"></script>
+<script src="tabs.js?v=202612240340"></script>
+<script src="screen.js?v=202612240340"></script>
 </body>
 </html>

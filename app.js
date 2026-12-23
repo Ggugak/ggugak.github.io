@@ -372,15 +372,19 @@ $('resetBox').onclick = e => {
 };
 
 // ---------- 화면 색 ----------
-function setTheme(t){ document.documentElement.dataset.theme = t; try { localStorage.setItem('gersang-theme', t); } catch (e) {} document.querySelectorAll('#themes [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
-$('themes').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setTheme(b.dataset.t); };
+function setTheme(t){ document.documentElement.dataset.theme = t; try { localStorage.setItem('gersang-theme', t); } catch (e) {} document.querySelectorAll('#themes [data-t]').forEach(b => { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-pressed', b.dataset.t === t); }); $('themeNow').firstElementChild.dataset.c = t; }
+// 커서를 대면 목록이 펴진다(style.css). 휴대폰과 자판에서는 눌러서 편다
+const openThemes = on => { $('themes').classList.toggle('open', on); $('themeNow').setAttribute('aria-expanded', on); };
+$('themes').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { setTheme(b.dataset.t); openThemes(false); } else if (e.target.closest('#themeNow')) openThemes(!$('themes').classList.contains('open')); };
+document.addEventListener('click', e => { if (!e.target.closest('#themes')) openThemes(false); });
+$('themes').addEventListener('keydown', e => { if (e.key === 'Escape') { openThemes(false); $('themeNow').focus(); } });
 setTheme(document.documentElement.dataset.theme || 'dark');
 
 // ---------- 시작 ----------
 $('date').value = today();
 drawSel();
-fetch('groups.json?v=202612240323').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612240323').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612240340').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612240340').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));
