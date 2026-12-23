@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="style.css?v=202612192059">
+<link rel="stylesheet" href="style.css?v=202612240243">
 <script>document.documentElement.dataset.theme = localStorage.getItem('gersang-theme') || 'dark';</script>
 </head>
 <body>
@@ -23,16 +23,28 @@
         <text x="13" y="35" text-anchor="middle" font-size="9" font-weight="800" fill="#6b430d">通</text><text x="51" y="35" text-anchor="middle" font-size="9" font-weight="800" fill="#6b430d">寶</text></svg>
       <h1><span class="ttl">상재 계산기</span><small class="org">(해성그룹 국악)</small></h1>
     </div>
-    <div class="right">
-      <div class="themes" id="themes" role="group" aria-label="화면 색">
-        <button data-t="dark" title="다크" aria-label="다크"></button><button data-t="gray" title="라이트" aria-label="라이트"></button><button data-t="blue" title="파랑" aria-label="파랑"></button><button data-t="red" title="빨강" aria-label="빨강"></button><button data-t="yellow" title="노랑" aria-label="노랑"></button><button data-t="green" title="초록" aria-label="초록"></button>
-      </div>
-      <div class="sum"><small id="sumLab">오늘 총 판매금액</small><b id="total">0 냥</b></div>
-    </div>
   </div>
 </header>
+<div class="tabbar">
+<nav class="tabs" id="tabs" role="tablist" aria-label="기능 고르기">
+  <button role="tab" id="t-calc" data-tab="calc" aria-controls="p-calc">상재</button>
+  <button role="tab" id="t-hour" data-tab="hour" aria-controls="p-hour">시간당 상재<span class="tleft" id="tabLeft"></span></button>
+  <button role="tab" id="t-inv" data-tab="inv" aria-controls="p-inv">인벤토리</button>
+  <button role="tab" id="t-hist" data-tab="hist" aria-controls="p-hist">상재 히스토리</button>
+</nav>
+  <div class="themes" id="themes" role="group" aria-label="화면 색">
+    <button data-t="dark" title="다크" aria-label="다크"></button><button data-t="gray" title="라이트" aria-label="라이트"></button><button data-t="blue" title="파랑" aria-label="파랑"></button><button data-t="red" title="빨강" aria-label="빨강"></button><button data-t="yellow" title="노랑" aria-label="노랑"></button><button data-t="green" title="초록" aria-label="초록"></button>
+  </div>
+</div>
+<div id="alarm" class="alarm" role="alert" hidden></div>
 
 <main>
+  <section class="ctl" aria-label="연결과 총액">
+    <button class="btn" id="connect">게임 화면 연결</button>
+    <div class="conn"><span id="live" class="live"></span><div id="connMsg" class="connmsg">PC의 Chrome·Edge에서 됩니다</div></div>
+    <div class="sum"><small id="sumLab">오늘 총 판매금액</small><b id="total">0 냥</b></div>
+  </section>
+  <div class="tabp" id="p-calc" role="tabpanel" aria-labelledby="t-calc">
   <div class="work">
   <section class="side" aria-label="검색">
     <h2>검색</h2>
@@ -44,7 +56,7 @@
   </section>
 
   <section aria-label="드랍 아이템 정산">
-    <div class="row"><h2 style="margin:0">몬스터</h2><div class="chips sel" id="sel"></div><button class="lnk" id="clearSel">모두 해제</button></div>
+    <div class="row mrow"><h2 style="margin:0">몬스터</h2><div class="chips sel" id="sel"></div><button class="lnk" id="clearSel">모두 해제</button><label class="sjbig"><input type="checkbox" class="sjToggle" role="switch"><span class="sw" aria-hidden="true"></span><span>상재 특성 적용<small>가격 × 1.3</small></span></label></div>
     <div class="row tools">
       <label class="datef">날짜 <input type="date" id="date" aria-label="날짜"></label>
       <button class="lnk" id="toToday">오늘</button>
@@ -68,29 +80,59 @@
     <div class="capgrid">
       <div>
         <h2>게임 화면 연결</h2>
-        <ol class="steps"><li>거상을 <b>창 모드</b>로 켜기</li><li><b>게임 화면 연결</b> → <b>창</b> 탭에서 거상 선택</li><li>가방을 열면 <b>수량</b>이 실시간 반영 (처음 보는 아이템은 마우스를 한 번 올리기)</li><li><b>가격</b>은 <b>Shift</b> + 마우스로 한 번 보기</li><li>무기는 <b>물품취급 마을</b>, 거래 아이템은 <b>육의전</b>에서 물품명 검색</li></ol>
-        <div class="row">
-          <button class="btn" id="connect">게임 화면 연결</button>
-          <span id="live" class="live"></span>
-        </div>
+        <ol class="steps"><li>거상을 <b>창 모드</b>로 켜기</li><li>탭 아래 <b>게임 화면 연결</b> → <b>창</b> 탭에서 거상 선택</li><li>가방을 열면 <b>수량</b>이 실시간 반영 (처음 보는 아이템은 마우스를 한 번 올리기)</li><li><b>가격</b>은 <b>Shift</b> + 마우스로 한 번 보기</li><li>무기는 <b>물품취급 마을</b>, 거래 아이템은 <b>육의전</b>에서 물품명 검색</li></ol>
         <div id="scrMsg" class="muted">PC의 Chrome·Edge 전용 · 화면은 내 컴퓨터에서만 읽습니다.</div>
       </div>
       <div class="vbox"><video id="vid" muted playsinline></video><div id="vph" class="muted">연결하면 여기에 게임 화면이 보입니다.</div></div>
     </div>
     <div id="cntBox"></div>
-    <div class="readgrid">
-      <div class="rpanel"><h3>가방</h3><div id="bagBox"><p class="muted">가방을 열면 여기에 아이템이 나옵니다.</p></div></div>
-      <div class="rpanel"><h3>아이템 상재 가격</h3><div class="scroll" id="capBox"><p class="muted">Shift를 누른 채 아이템에 마우스를 올리면 여기에 나옵니다.</p></div></div>
+    <div class="readone">
+      <div class="rpanel"><div class="phead"><h3>아이템 상재 가격</h3><label class="sjbig"><input type="checkbox" class="sjToggle" role="switch"><span class="sw" aria-hidden="true"></span><span>상재 특성 적용<small>가격 × 1.3</small></span></label></div><div class="scroll" id="capBox"><p class="muted">Shift를 누른 채 아이템에 마우스를 올리면 여기에 나옵니다.</p></div></div>
     </div>
   </section>
+  </div>
+
+  <div class="tabp" id="p-hour" role="tabpanel" aria-labelledby="t-hour" hidden>
+    <section aria-label="시간당 상재">
+      <div class="phead"><h2>시간당 상재</h2><label class="sjbig"><input type="checkbox" class="sjToggle" role="switch"><span class="sw" aria-hidden="true"></span><span>상재 특성 적용<small>가격 × 1.3</small></span></label></div>
+      <div class="hourtop">
+        <div><div class="clock" id="hClock">60:00</div><div class="muted" id="hMsg" aria-live="polite"></div></div>
+        <div class="hourbtn"><button class="btn" id="hStart">시작</button><button class="btn alt" id="hStop" hidden>그만하기</button></div>
+        <div class="fig"><small id="hLab">1시간 동안 얻은 금액</small><b id="hTotal">0 냥</b></div>
+      </div>
+      <div id="hTable"></div>
+    </section>
+    <section aria-label="지난 시간당 상재 기록"><h2>지난 시간당 상재 기록</h2><div id="hPast"></div></section>
+  </div>
+
+  <div class="tabp" id="p-hist" role="tabpanel" aria-labelledby="t-hist" hidden>
+    <section aria-label="상재 히스토리">
+      <div class="figs"><div class="fig"><small>최근 7일 합계</small><b id="sum7">0 냥</b></div><div class="fig"><small>최근 30일 합계</small><b id="sum30">0 냥</b></div></div>
+      <div class="row"><h2 style="margin:0">하루마다 상재량</h2><div class="seg" id="range" role="group" aria-label="기간"><button data-n="7">1주</button><button data-n="30">한 달</button></div>
+        <span class="key"><i class="k1"></i>그날 가격</span><span class="key"><i class="k2"></i>지금 가격으로 계산</span></div>
+      <div id="chart" class="chart"></div>
+      <p class="muted" id="histNote"></p>
+      <details><summary>표로 보기</summary><div id="histTable"></div></details>
+    </section>
+  </div>
+
+  <div class="tabp" id="p-inv" role="tabpanel" aria-labelledby="t-inv" hidden>
+    <section aria-label="인벤토리">
+      <div class="readgrid">
+        <div class="rpanel"><h3>가방 그림 이름</h3><div id="bagBox"><p class="muted">가방을 열면 여기에 아이템이 나옵니다.</p></div></div>
+        <div class="rpanel"><div class="phead"><h3>내 인벤토리 가격</h3><label class="sjbig"><input type="checkbox" class="sjToggle" role="switch"><span class="sw" aria-hidden="true"></span><span>상재 특성 적용<small>가격 × 1.3</small></span></label></div><p class="muted" id="invNote"></p><div id="invBox"></div></div>
+      </div>
+    </section>
+  </div>
 </main>
 <datalist id="allItems"></datalist>
-<script src="prices.js?v=202612192059"></script>
-<script src="app.js?v=202612192059"></script>
-<script src="recognize.js?v=202612192059"></script>
-<script src="bag.js?v=202612192059"></script>
-<script src="share.js?v=202612192059"></script>
-<script src="unscale.js?v=202612192059"></script>
-<script src="screen.js?v=202612192059"></script>
+<script src="prices.js?v=202612240243"></script>
+<script src="app.js?v=202612240243"></script>
+<script src="recognize.js?v=202612240243"></script>
+<script src="bag.js?v=202612240243"></script>
+<script src="share.js?v=202612240243"></script>
+<script src="unscale.js?v=202612240243"></script>
+<script src="tabs.js?v=202612240243"></script>
+<script src="screen.js?v=202612240243"></script>
 </body>
 </html>

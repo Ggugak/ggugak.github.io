@@ -4,7 +4,8 @@
 const $ = id => document.getElementById(id);
 const vid = $('vid'), cv = document.createElement('canvas'), ctx = cv.getContext('2d', {willReadFrequently: true});
 let stream = null, timer = null, busy = false, lastSig = '';
-const msg = (t, bad) => { $('scrMsg').textContent = t; $('scrMsg').className = bad ? 'warn' : 'muted'; };
+// 자세한 글은 아래 칸에, 연결 버튼 옆에는 두 줄까지만 (전체는 마우스를 올리면)
+const msg = (t, bad) => { $('scrMsg').textContent = t; $('scrMsg').className = bad ? 'warn' : 'muted'; $('connMsg').textContent = $('connMsg').title = t; $('connMsg').classList.toggle('bad', !!bad); };
 
 // 크롬이 게임 창에 가려지거나 다른 탭을 보고 있으면(document.hidden) 동영상 칸이 멈출 수 있어서, 공유 화면에서 바로 한 장을 받는다
 let icap = null, lastRead = 0;
@@ -96,7 +97,7 @@ async function readNow(force){
     // 가방: 숫자 모양 비교라 빠르다 (0.1초 안팎, 추측)
     let bag = window.Bag && Bag.read(c);
     if (bag) {
-      const r = App.applyResult({inventory: bag.inventory});
+      const r = App.applyResult({inventory: bag.inventory}); if (bag.track) window.Tabs?.track(bag.track);
       parts.push(`가방 ${bag.inventory.length}종` + (r.inv ? ` (수량 ${r.inv}개 바뀜)` : '') + (bag.unknown.length ? ` · 이름 모르는 그림 ${bag.unknown.length}개` : ''));
       drawBag(bag);
     }
@@ -131,6 +132,7 @@ async function readNow(force){
 const escH = s => String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 let bagView = null, fresh = new Set(), editing = new Set(), bagKey = '';
 function drawBag(b, named){
+  window.Tabs?.bag(b.list);
   bagView = b; if (named) { fresh.add(named); setTimeout(() => fresh.delete(named), 4000); }
   const box = $('bagBox');
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // 고치는 중에는 다시 그리지 않음
@@ -152,7 +154,7 @@ function drawBag(b, named){
   box.querySelector('.baglist').scrollTop = top;
 }
 // 초기화 버튼이 부른다: 이어 붙인 가방·읽은 창을 잊고 처음부터 다시 읽는다 (아이템 이름은 그대로)
-window.ScreenRead = {restart(){ window.Bag?.reset(); bagView = null; editing.clear(); bagKey = ''; list = null; lastGoods = null; yuk.clear(); lastSig = ''; $('bagBox').innerHTML = '<p class="muted">가방을 열면 여기에 아이템이 나옵니다.</p>'; }};
+window.ScreenRead = {connected: () => !!stream, restart(){ window.Bag?.reset(); bagView = null; editing.clear(); bagKey = ''; list = null; lastGoods = null; yuk.clear(); lastSig = ''; $('bagBox').innerHTML = '<p class="muted">가방을 열면 여기에 아이템이 나옵니다.</p>'; }};
 function saveBagName(card){
   if (!bagView) return;
   const i = +card.dataset.u, u = bagView.list[i], inp = card.querySelector('input'), name = App.resolve(inp.value.trim()) || inp.value.trim();
@@ -188,7 +190,7 @@ $('connect').onclick = async () => {
   try { icap = window.ImageCapture ? new ImageCapture(stream.getVideoTracks()[0]) : null; } catch (e) { icap = null; }
   vid.srcObject = stream; await vid.play().catch(() => {});
   $('vid').parentElement.classList.add('on');
-  $('connect').textContent = '연결 끊기';
+  $('connect').textContent = '연결 끊기'; $('connect').classList.add('on');
   stream.getVideoTracks()[0].addEventListener('ended', stop);
   const st = stream.getVideoTracks()[0].getSettings();
   msg(`연결했습니다 (${st.width || '?'}×${st.height || '?'}). 가방을 열고 Shift + 마우스로 아이템을 보세요.`);
@@ -198,7 +200,7 @@ function stop(){
   stopAuto(); icap = null; $('live').textContent = '';
   stream?.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null;
   $('vid').parentElement.classList.remove('on');
-  $('connect').textContent = '게임 화면 연결';
+  $('connect').textContent = '게임 화면 연결'; $('connect').classList.remove('on');
   msg('연결을 끊었습니다.');
 }
 }

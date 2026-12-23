@@ -29,7 +29,7 @@ window.Bag = (() => {
   try { icons = JSON.parse(localStorage.getItem(KEY) || '[]'); for (const k of icons) k.item = baseName(k.item || ''); } catch (e) {}
   // 처음부터 아는 그림 (icons.json: {이름: 요약값 162개를 base64로}). 사용자가 붙인 이름이 먼저다
   let builtin = [];
-  fetch('icons.json?v=202612192059').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, v: 1, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
+  fetch('icons.json?v=202612240243').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, v: 1, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
   let shared = []; // 다른 사람이 설명 창으로 확인한 그림 이름 [{f, item, n: 몇 명}]. 내 이름과 처음부터 아는 이름이 먼저다
   // 이름을 바꿔 저장하고, 설명 창으로 확인했던 이름이 빠지면 올렸던 것도 거둔다
   function setIcons(next){
@@ -199,6 +199,24 @@ window.Bag = (() => {
     return out;
   }
 
+  // ---------- 시간당 상재용: 얻은 것 세기 ----------
+  // 두 번 연속 똑같이 읽힌 칸만 확실한 것(ok)으로 본다. 그 전까지는 앞서 확실했던 내용(base)으로 센다. base가 null이면 처음 보는 칸
+  const steady = (a, b) => a.empty || b.empty ? !!(a.empty && b.empty) : a.n != null && a.n === b.n && dist(a.f, b.f) < SAME;
+  function settle(c, o, joined){
+    if (c === o || c.hid) return;
+    if (!o || o.hid) c.base = null;
+    else if (steady(c, o)) { c.ok = true; c.base = null; if (!o.ok && !o.base && !c.empty) joined.push(c); } // joined: 원래 있던 것을 이제야 처음 본 칸 (얻은 것이 아님)
+    else c.base = o.ok ? o : o.base || null;
+  }
+  // {reset: 가방을 처음부터 새로 읽기 시작함, cells: 확실한 칸 수, list, joined: [{f, item, n}]}
+  function tracked(reset, joined){
+    const list = []; let cells = 0;
+    const put = (to, c) => { if (c.empty || c.n == null || !c.f) return; const item = who(c) || '', s = to.find(x => x.item === item && dist(x.f, c.f) < SAME); if (s) s.n += c.n; else to.push({f: c.f, item, n: c.n}); };
+    for (const row of R) for (const c of row) { const x = c.ok ? c : c.base; if (x) { cells++; put(list, x); } }
+    const first = []; for (const c of joined) put(first, c);
+    return {reset, cells, list, joined: first};
+  }
+
   // 새로 본 8줄을 이어 붙인 줄들(R)의 어디에 놓을지: 그림이 같은 줄이 가장 많이 겹치는 위치
   function place(V){
     if (!R.length) return 0;
@@ -237,6 +255,7 @@ window.Bag = (() => {
     const tipAt = tip ? {x: tip.x, y: tip.y} : null;
     if (k == null && tip) return {...totals(), note, hover: hoverAt(curK), tip: true, tipAt, sel}; // 가려서 위치를 못 맞추면 수량은 그대로
     if (k == null) { if (R.length) note = '가방 위치를 맞추지 못해 새로 읽었습니다.'; R = []; k = 0; want.clear(); missing.clear(); }
+    const reset = !R.length, joined = [];
     const before = present(), came = []; // came: 전과 다른 아이템이 새로 나타난 칸 [새 칸, 옛 칸]
     if (k < 0) for (const h of want.values()) h.row -= k;
     while (k < 0) { R.unshift(null); k++; }
@@ -256,6 +275,7 @@ window.Bag = (() => {
         if (c.f) c.img = thumb(c);
         delete c.src; return c;
       });
+      row.forEach((c, i) => settle(c, old && old[i], joined));
       if (old) row.forEach((c, i) => { if (c.f && c.n != null && old[i] && !old[i].hid && old[i] !== c && !(old[i].f && dist(old[i].f, c.f) < 3)) came.push([c, old[i]]); });
       R[k + r] = row;
     }
@@ -263,12 +283,12 @@ window.Bag = (() => {
     for (const [c, was] of came) for (let r = 0, done = false; r < R.length && !done; r++) {
       if (!R[r] || (r >= k && r < k + ROWS)) continue;
       const i = R[r].findIndex(x => x && x.f && x.n === c.n && dist(x.f, c.f) < 3);
-      if (i >= 0) { if (R[r][i].name) c.name = R[r][i].name; const still = was.f && R.slice(k, k + ROWS).some(row => row.some(x => x.f && dist(x.f, was.f) < 3)); R[r][i] = was.f && !still ? was : {empty: true}; done = true; }
+      if (i >= 0) { if (R[r][i].name) c.name = R[r][i].name; const still = was.f && R.slice(k, k + ROWS).some(row => row.some(x => x.f && dist(x.f, was.f) < 3)); R[r][i] = was.f && !still ? was : {empty: true, ok: true}; done = true; }
     }
     R = R.filter(Boolean); curK = Math.max(0, k);
     for (const [item, h] of want) { const c = findCell(h); if (c) { want.delete(item); if (who(c) === undefined) attach(c, item); } }
     const t = totals(); t.inventory.push(...soldOut(before, oldRows));
-    return {...t, note, hover: hoverAt(curK), tip: !!tip, tipAt, sel};
+    return {...t, note, hover: hoverAt(curK), tip: !!tip, tipAt, sel, track: tracked(reset, joined)};
   }
   function thumb(c){
     const t = document.createElement('canvas'); t.width = 42; t.height = 42;
@@ -316,6 +336,9 @@ window.Bag = (() => {
     const c = findCell(h); return !!c && dist(c.f, sel.f) < SAME;
   }
   return {read, learn, totals, nameHover, isHovered, origin: () => last && {x: last.x + GX, y: last.y + GY}, reset(){ R = []; unknown = []; last = null; want.clear(); missing.clear(); }, known: () => icons.length,
+    // 지금 아는 칸을 모두 '처음 보는 칸'으로 되돌린다 (한참 전에 읽은 가방을 시간당 상재의 시작점으로 쓰지 않게)
+    stale(){ for (const row of R) for (const c of row) { c.ok = false; c.base = null; } },
+    same: (a, b) => dist(a, b) < SAME,
     checked: () => icons.filter(k => k.v), // 설명 창으로 확인한 이름
     setShared(list, all){ if (all) shared = []; for (const k of list) { const s = k.f.join(), old = shared.find(x => x.item === k.item && x.f.join() === s); if (old) old.n = k.n; else shared.push(k); } },
     forget(){ icons = []; saveIcons(); }};
