@@ -184,7 +184,7 @@ window.Tabs = (() => {
 
   // ---------- 상재 히스토리 ----------
   // PR: {날짜: {아이템: 그날 가격(상재 적용), 모르면 0}}. 상재 탭의 총액에 들어간 아이템만 적는다 (사용자 지정 2026-12-24)
-  // 오늘 것은 계속 새로 적고, 날이 바뀌면 그대로 남는다. 나중에 몬스터나 "가방 아이템 포함"을 바꿔도 지난 날은 그대로다
+  // 오늘 것은 계속 새로 적고, 날이 바뀌면 그대로 남는다. 나중에 몬스터나 "인벤토리 아이템 포함"을 바꿔도 지난 날은 그대로다
   const PKEY = 'gersang-calc-dayprice-v2', PR = load(PKEY, {});
   localStorage.removeItem('gersang-calc-dayprice-v1'); // 가방 아이템을 모두 적던 시험판 기록
   let range = +localStorage.getItem('gersang-calc-range') || 7;
@@ -287,6 +287,14 @@ window.Tabs = (() => {
   // 수량·가격·상재가 바뀜: 잇달아 불리므로 한 번에 모아서
   let later = 0;
   function changed(){ if (later) return; later = setTimeout(() => { later = 0; notePrices(); draw(); }, 200); }
+
+  // 접었다 펴는 칸: 마지막 상태를 기억한다. 처음에는 접어 두되, 기록이 하나도 없는 새 사람에게는 연결 방법을 펴 둔다
+  const FOLD = 'gersang-calc-fold';
+  let fold = {}; try { fold = JSON.parse(localStorage.getItem(FOLD)) || {}; } catch (e) {}
+  for (const id of ['foldConn', 'foldCap']) {
+    const d = $(id); d.open = fold[id] ?? (id === 'foldConn' && !Object.keys(App.days()).length);
+    d.querySelector('summary').addEventListener('click', () => { fold[id] = !d.open; try { localStorage.setItem(FOLD, JSON.stringify(fold)); } catch (e) {} });
+  }
 
   // app.js가 드랍 자료를 받기 전에도 문제없지만, 가격 이름을 옮긴 뒤에 처음 그리도록 한 박자 늦춘다
   setTimeout(() => { show(location.hash.slice(1)); if (H.run) { startClock(); addEventListener('pointerdown', sound, {once: true}); } }, 0);

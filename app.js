@@ -17,9 +17,11 @@ let ITEMS = [], MON = new Map(), NORM = new Map();
 // ---------- 몬스터 목록 ----------
 const ELEMS = ['전체','火','水','風','雷','土','무'];
 let elem = '전체';
-const elemOf = n => { const m = n.replace(/\s*\[.*\]$/, '').match(/\((火|水|風|雷|土)\)$/); return m ? m[1] : '무'; };
-$('elems').innerHTML = ELEMS.map(e => `<button class="chip${e === elem ? ' on' : ''}" data-e="${e}">${e === '무' ? '속성 없음' : e}</button>`).join('');
-$('elems').onclick = ev => { const b = ev.target.closest('[data-e]'); if (!b) return; elem = b.dataset.e; [...$('elems').children].forEach(c => c.classList.toggle('on', c === b)); drawList(); };
+// 드랍 자료의 雷은 생김새만 같은 다른 글자(U+F949)라 NFKC로 맞추고, 토 속성은 (地)로 적혀 있다
+const elemOf = n => { const m = n.normalize('NFKC').replace(/\s*\[.*\]$/, '').match(/\(([火水風雷土地])\)$/); return m ? (m[1] === '地' ? '土' : m[1]) : '무'; };
+const ELEM_NAME = {전체: '전체', 火: '화(火)', 水: '수(水)', 風: '풍(風)', 雷: '뇌(雷)', 土: '토(土)', 무: '무속성'};
+$('elems').innerHTML = ELEMS.map(e => `<button class="el${e === elem ? ' on' : ''}" data-e="${e}" title="${ELEM_NAME[e]}" aria-label="${ELEM_NAME[e]}" aria-pressed="${e === elem}"></button>`).join('');
+$('elems').onclick = ev => { const b = ev.target.closest('[data-e]'); if (!b) return; elem = b.dataset.e; [...$('elems').children].forEach(c => { c.classList.toggle('on', c === b); c.setAttribute('aria-pressed', c === b); }); drawList(); };
 function drawList(){
   if (!MON.size) return;
   const q = $('q').value.trim(), hide = $('hideExtra').checked, out = [];
@@ -29,7 +31,6 @@ function drawList(){
     if (elem !== '전체' && elemOf(n) !== elem) continue;
     const mt = mates(n);
     out.push(`<button data-m="${esc(n)}" class="${S.selected.includes(n) ? 'on' : ''}"><span>${esc(n)}${mt.length ? `<em>+ ${esc(mt.join(', '))}</em>` : ''}</span><small>${d.length}종</small></button>`);
-    if (out.length >= 400) break;
   }
   $('mlist').innerHTML = out.join('') || '<p class="muted">찾는 몬스터가 없습니다.</p>';
 }
@@ -99,7 +100,7 @@ function drawTable(){
       <td class="s"></td><td class="m"></td></tr>`);
   }
   $('tableBox').innerHTML = rows.length ? `<table class="main"><thead>
-      <tr><th class="l">아이템</th><th>수량<small class="hsub">오늘 획득</small></th><th>가격</th><th>합계</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : '<div class="empty">조건에 맞는 아이템이 없습니다.</div>';
+      <tr><th class="l">아이템</th><th>수량</th><th>가격</th><th>합계</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : '<div class="empty">조건에 맞는 아이템이 없습니다.</div>';
   refreshAll();
 }
 const old = t => Date.now() - t > Prices.FRESH;
@@ -135,7 +136,7 @@ function drawTotal(){
   $('total').textContent = fmt(t) + ' 냥';
   $('sumLab').textContent = (d === today() ? '오늘' : d) + ' 총 판매금액' + (S.sangjae ? ' (상재 포함)' : '') + (np ? ` · 가격 없는 아이템 ${np}개` : '');
   const pd = Object.keys(S.days).filter(x => x < d && Object.keys(S.days[x]).length).sort();
-  $('prevInfo').textContent = pd.length ? `전날 수량: ${pd[pd.length - 1]} 기록에서 불러옴` : '전날 기록 없음';
+  $('prevInfo').textContent = pd.length ? '' : '전날 기록 없음';
   window.Tabs?.changed(); // 다른 탭(1시간·히스토리·인벤토리)도 같이 다시 계산
 }
 function setCount(d, it, f, v){
@@ -315,7 +316,7 @@ const capRow = tr => capRows.find(r => r.id === +tr.dataset.k); // 줄 순서가
 function capWhy(r){
   if (!ITEMS.includes(r.item)) return '';
   const c = calc(r.item); if (!(c.now > 0)) return '';
-  return !counted(r.item) ? '"가방 아이템 포함"이 꺼져 있음' : c.gain <= 0 ? `전날 ${fmt(c.now - c.gain)}개 → 오늘 ${fmt(c.now)}개` : '';
+  return !counted(r.item) ? '"인벤토리 아이템 포함"이 꺼져 있음' : c.gain <= 0 ? `전날 ${fmt(c.now - c.gain)}개 → 오늘 ${fmt(c.now)}개` : '';
 }
 function refreshCap(){
   let t = 0;
@@ -378,12 +379,15 @@ setTheme(document.documentElement.dataset.theme || 'dark');
 // ---------- 시작 ----------
 $('date').value = today();
 drawSel();
-fetch('groups.json?v=202612240243').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612240243').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612240323').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612240323').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));
   // 한 몬스터에 둘 다 있으면 일반 사냥 쪽 확률만 남긴다
+  // 목록은 가나다순. 이름이 같고 속성만 다르면 위 단추와 같은 火水風雷土 순
+  const bare = m => m.normalize('NFKC').replace(/\s*\[도감 외.*\]$/, '').replace(/\([火水風雷土地]\)$/, ''), el = m => ELEMS.indexOf(elemOf(m));
+  data.monsters.sort(([a], [b]) => bare(a).localeCompare(bare(b), 'ko', {numeric: true}) || el(a) - el(b));
   MON = new Map(data.monsters.map(([m, list]) => {
     const own = new Map(); for (const solo of [false, true]) for (const [i, r] of list) { const b = baseName(data.items[i]); if ((b !== data.items[i]) === solo && !own.has(at.get(b))) own.set(at.get(b), r); }
     return [m, [...own]];
