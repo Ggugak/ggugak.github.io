@@ -23,9 +23,9 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard Variable",
 button,input,select{font:inherit;color:inherit}
 /* 맨 위 배너: 배경 - 지국천왕 - 광목천왕 - 해성그룹 - 다문천왕 - 증장천왕 - 배경. 휴대폰은 사용자가 준 원본 그림. --hd = 배너 높이(다섯이 다 들어오게 폭에도 맞춤) */
 :root{--hd:max(min(22vh,210px,16.4vw),8.45vw)}
-@media(max-width:560px){:root{--hd:56.25vw}header{background-image:url(art-banner-m.webp?v=202612240340)!important}}
+@media(max-width:560px){:root{--hd:56.25vw}header{background-image:url(art-banner-m.webp?v=202612240342)!important}}
 header{position:relative;height:var(--hd);display:flex;align-items:flex-end;justify-content:center;overflow:hidden;box-sizing:content-box;
-  background:url(art-banner.webp?v=202612240340) center/auto 100% no-repeat #10131f;border-bottom:3px solid #d9a441}
+  background:url(art-banner.webp?v=202612240342) center/auto 100% no-repeat #10131f;border-bottom:3px solid #d9a441}
 /* 배너 그림에 글씨가 있어 제목은 화면 읽어 주는 프로그램에만 들리게 둔다 */
 h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ctrls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -374,7 +374,7 @@ details > summary{cursor:pointer}
 .sjbig{font-size:15px;min-height:40px}
 
 /* ---------- 한지와 수묵화 (색은 밤 장터) ---------- */
-body{background:var(--bg) url(art-paper.svg?v=202612240340)}
+body{background:var(--bg) url(art-paper.svg?v=202612240342)}
 main section,.rpanel{border-radius:4px}
 /* 장부처럼 안쪽에 한 줄 더 */
 main section{border-color:color-mix(in srgb,var(--gold) 38%,var(--line));box-shadow:inset 0 0 0 3px var(--panel),inset 0 0 0 4px color-mix(in srgb,var(--gold) 26%,var(--panel)),0 2px 4px #00000026,0 14px 30px -12px #00000073}
@@ -388,9 +388,9 @@ h2::before,.rpanel h3::before{content:"";display:inline-block;width:5px;height:.
 main h2::after,main h3::after{content:none!important}
 /* 탭 그림 */
 .tabs button::before{content:"";display:inline-block;width:26px;height:26px;margin-right:8px;vertical-align:-7px;background:var(--i) center/contain no-repeat}
-#t-calc{--i:url(art-i-calc.svg?v=202612240340)}#t-hour{--i:url(art-i-hour.svg?v=202612240340)}#t-inv{--i:url(art-i-inv.svg?v=202612240340)}#t-hist{--i:url(art-i-hist.svg?v=202612240340)}
-.ctl .sum{padding-right:106px;background:url(art-coins.svg?v=202612240340) right center/94px auto no-repeat}
-.empty{padding-top:142px;background:url(art-empty.svg?v=202612240340) center 18px/220px auto no-repeat}
+#t-calc{--i:url(art-i-calc.svg?v=202612240342)}#t-hour{--i:url(art-i-hour.svg?v=202612240342)}#t-inv{--i:url(art-i-inv.svg?v=202612240342)}#t-hist{--i:url(art-i-hist.svg?v=202612240342)}
+.ctl .sum{padding-right:106px;background:url(art-coins.svg?v=202612240342) right center/94px auto no-repeat}
+.empty{padding-top:142px;background:url(art-empty.svg?v=202612240342) center 18px/220px auto no-repeat}
 @media(max-width:620px){.alarm{top:110px!important}.tabs button{text-align:center}.tabs button::before{display:block;margin:0 auto 2px}.ctl .sum{padding-right:78px;background-size:66px auto}}
 /* 접었다 펴는 칸 (게임 화면 연결, 아이템 상재 가격): 둘 다 접으면 한 줄에 나란히 */
 .folds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -416,6 +416,6 @@ main h2::after,main h3::after{content:none!important}
 .el{flex:1 1 0;max-width:42px;aspect-ratio:1;padding:0;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--i) center/66% auto no-repeat var(--panel)}
 .el:hover{background-color:var(--soft)}
 .el.on{background-color:var(--soft);border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
-.el[data-e=전체]{--i:url(art-e-all.svg?v=202612240340);background-size:76% auto}.el[data-e=火]{--i:url(art-e-fire.svg?v=202612240340)}.el[data-e=水]{--i:url(art-e-water.svg?v=202612240340)}.el[data-e=風]{--i:url(art-e-wind.svg?v=202612240340)}
-.el[data-e=雷]{--i:url(art-e-bolt.svg?v=202612240340)}.el[data-e=土]{--i:url(art-e-earth.svg?v=202612240340)}.el[data-e=무]{--i:url(art-e-none.svg?v=202612240340)}
+.el[data-e=전체]{--i:url(art-e-all.svg?v=202612240342);background-size:76% auto}.el[data-e=火]{--i:url(art-e-fire.svg?v=202612240342)}.el[data-e=水]{--i:url(art-e-water.svg?v=202612240342)}.el[data-e=風]{--i:url(art-e-wind.svg?v=202612240342)}
+.el[data-e=雷]{--i:url(art-e-bolt.svg?v=202612240342)}.el[data-e=土]{--i:url(art-e-earth.svg?v=202612240342)}.el[data-e=무]{--i:url(art-e-none.svg?v=202612240342)}
 .mlist small{flex:none;white-space:nowrap}
