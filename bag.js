@@ -29,8 +29,10 @@ window.Bag = (() => {
   try { icons = JSON.parse(localStorage.getItem(KEY) || '[]'); for (const k of icons) k.item = baseName(k.item || ''); } catch (e) {}
   // 처음부터 아는 그림 (icons.json: {이름: 요약값 162개를 base64로}). 사용자가 붙인 이름이 먼저다
   let builtin = [];
-  fetch('icons.json?v=202612240513').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, v: 1, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
+  fetch('icons.json?v=202612241236').then(r => r.json()).then(o => { builtin = Object.entries(o).map(([item, s]) => ({item, v: 1, f: Array.from(atob(s), c => c.charCodeAt(0))})); }).catch(() => {});
   let shared = []; // 다른 사람이 설명 창으로 확인한 그림 이름 [{f, item, n: 몇 명}]. 내 이름과 처음부터 아는 이름이 먼저다
+  const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+  const SAME = 0.8; // 이보다 가까우면 똑같은 그림 (실제 화면 405쌍에서 같은 그림의 차이는 0이었다)
   // 이름을 바꿔 저장하고, 설명 창으로 확인했던 이름이 빠지면 올렸던 것도 거둔다
   function setIcons(next){
     for (const k of icons) if (k.v && !next.some(x => x.v && x.item === k.item && dist(x.f, k.f) < SAME)) window.Share?.icon(k.f, k.item, false);
@@ -38,6 +40,8 @@ window.Bag = (() => {
   }
   const saveIcons = () => { try { localStorage.setItem(KEY, JSON.stringify(icons)); } catch (e) {} };
 
+  // 게임 화면(클라이언트) 하나의 가방. 그림 이름은 위의 것을 모두 함께 쓴다
+  function make(){
   let last = null;          // 마지막으로 찾은 탭 그림 위치
   let curK = 0;             // 지금 보이는 맨 윗줄이 R의 몇 번째 줄인지
   let pend = null;          // 이름이 이미 있는 그림에 다른 이름을 붙일 때는 두 번 연속 확인
@@ -129,8 +133,6 @@ window.Bag = (() => {
     }
     return diff >= 4;
   }
-  const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
-  const SAME = 0.8; // 이보다 가까우면 똑같은 그림 (실제 화면 405쌍에서 같은 그림의 차이는 0이었다)
   // 이 그림에 붙은 이름들. 가장 가까운 그림의 이름만 본다. 사용자가 직접 고른 이름이 있으면 그것 하나, 그림까지 똑같은 물품이 둘이면 둘 다
   function namesOf(f){
     let best = 2; const near = [];
@@ -335,9 +337,14 @@ window.Bag = (() => {
     if (R.some(row => row.some(c => c && c.f && who(c) === item))) return false;
     const c = findCell(h); return !!c && dist(c.f, sel.f) < SAME;
   }
-  return {read, learn, totals, nameHover, isHovered, origin: () => last && {x: last.x + GX, y: last.y + GY}, reset(){ R = []; unknown = []; last = null; want.clear(); missing.clear(); }, known: () => icons.length,
+  return {read, learn, totals, nameHover, isHovered, origin: () => last && {x: last.x + GX, y: last.y + GY}, reset(){ R = []; unknown = []; last = null; want.clear(); missing.clear(); },
     // 지금 아는 칸을 모두 '처음 보는 칸'으로 되돌린다 (한참 전에 읽은 가방을 시간당 상재의 시작점으로 쓰지 않게)
-    stale(){ for (const row of R) for (const c of row) { c.ok = false; c.base = null; } },
+    stale(){ for (const row of R) for (const c of row) { c.ok = false; c.base = null; } }};
+  }
+  // 1~3번 클라이언트. 번호 없이 부르면 1번, reset·learn은 모두에게
+  const bags = [make(), make(), make()];
+  return {...bags[0], at: k => bags[k], known: () => icons.length,
+    reset(){ for (const b of bags) b.reset(); }, learn(f, item){ return bags.map(b => b.learn(f, item))[0]; },
     same: (a, b) => dist(a, b) < SAME,
     checked: () => icons.filter(k => k.v), // 설명 창으로 확인한 이름
     setShared(list, all){ if (all) shared = []; for (const k of list) { const s = k.f.join(), old = shared.find(x => x.item === k.item && x.f.join() === s); if (old) old.n = k.n; else shared.push(k); } },

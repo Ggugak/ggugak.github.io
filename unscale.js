@@ -80,6 +80,7 @@ window.Unscale = (() => {
   }
 
   // 창 크기마다 한 번만 알아낸다. 화면이 어둡거나 넘어가는 중이면 못 찾을 수 있어서 몇 초 뒤 다시 본다
+  function make(){
   let size = '', plan = null, next = 0, tries = 0;
   const out = document.createElement('canvas'), og = out.getContext('2d', {willReadFrequently: true});
   function native(cv){
@@ -91,5 +92,7 @@ window.Unscale = (() => {
     if (!plan) { plan = detect(D, W, H); if (!plan) { next = now + Math.min(60000, 4000 * ++tries); return cv; } }
     const im = restore(D, W, plan); out.width = im.width; out.height = im.height; og.putImageData(im, 0, 0); return out;
   }
-  return {native, plan: () => plan, _test: {detect, restore}};
+  return {native, plan: () => plan};
+  }
+  return {...make(), make, _test: {detect, restore}}; // make: 게임 화면마다 하나씩
 })();

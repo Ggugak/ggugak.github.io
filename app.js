@@ -90,18 +90,61 @@ function drawSel(){
 $('sel').onclick = ev => { const b = ev.target.closest('[data-m]'); if (b) toggle(b.dataset.m); };
 $('clearSel').onclick = () => { S.selected = []; S.auto = {}; save(); drawList(); drawSel(); drawTable(); };
 
+// ---------- 클라이언트 (게임 화면 1~3번 = 0·1·2) ----------
+// 하루 기록 {now: 모든 클라이언트를 더한 수량, c: {번호: 그날 읽은 수량}, b: {번호: 그 클라이언트를 처음 연결한 날 원래 있던 수량}}
+// c가 없으면 1번만 읽은 것. 그날 안 읽은 클라이언트는 마지막으로 읽은 수량으로 더한다
+S.cl ||= {}; // 2·3번을 쓴 적이 있으면 {번호: {first: 처음 읽은 날}}
+const KS = [0, 1, 2], used = () => KS.filter(k => !k || S.cl[k]);
+let view = 'all'; // 표에 보여 줄 것: 'all'(합계) 또는 번호
+const readAt = (e, k) => !e ? null : e.c ? e.c[k] ?? null : k || e.now == null ? null : e.now;
+const bornOf = (e, k) => !e?.b ? 0 : k === 'all' ? Object.values(e.b).reduce((a, n) => a + n, 0) : e.b[k] || 0;
+// d보다 앞서(incl이면 d까지) 그 클라이언트에서 마지막으로 읽은 수량. 없으면 null
+function lastOf(it, k, d, incl){
+  if (k && !S.cl[k]) return null;
+  for (const x of Object.keys(S.days).filter(x => (incl ? x <= d : x < d) && (!k || x >= S.cl[k].first)).sort().reverse()) { const v = readAt(S.days[x][it], k); if (v != null) return v; }
+  return null;
+}
+// d부터 뒤로 합계를 다시 더한다
+function resum(it, d){
+  for (const x of Object.keys(S.days).filter(x => x >= d).sort()) {
+    const e = S.days[x][it]; if (!e) continue;
+    if (!e.c && e.now != null && (lastOf(it, 1, x) != null || lastOf(it, 2, x) != null)) e.c = {0: e.now};
+    if (e.c) e.now = KS.reduce((a, k) => a + (lastOf(it, k, x, true) || 0), 0);
+  }
+}
+// 고른 번호를 처음 연결하기 전 날짜는 고칠 수 없다
+const locked = d => view > 0 && d < S.cl[view].first;
+// 직접 고친 수량 넣기. 합계 화면이면 달라진 만큼을 많이 가진 클라이언트부터 더하고 뺀다
+function editCount(d, it, v){
+  if (view !== 'all') { setCount(d, it, v, view); return; }
+  const l = KS.map(k => [k, lastOf(it, k, d, true)]).filter(([, n]) => n != null).sort((a, b) => b[1] - a[1]);
+  if (l.length < 2) { setCount(d, it, v, l[0]?.[0] ?? 0); return; }
+  if (v == null) { for (const [k] of l) if (readAt((S.days[d] || {})[it], k) != null) setCount(d, it, null, k); return; }
+  let diff = v - l.reduce((a, [, n]) => a + n, 0);
+  for (const [k, n] of l) { const to = Math.max(0, n + diff); if (to !== n) setCount(d, it, to, k); diff -= to - n; if (!diff) break; }
+}
+function setView(v){ view = v; drawTable(); refreshAll(); window.ScreenRead?.redraw(); }
+$('clBar').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v === 'all' ? 'all' : +b.dataset.v); };
+function drawClients(d, ds){
+  // 지금 연결된 번호만 보여 준다. 연결을 끊어도 오늘 읽은 것은 합계에 그대로 들어 있다
+  const ks = used().filter(k => window.ScreenRead?.connected(k)), bar = $('clBar'); bar.hidden = !ks.length || used().length < 2; if (bar.hidden) return;
+  const sum = k => Object.keys(S.days[d] || {}).reduce((a, it) => a + (counted(it, ds) ? calc(it, k).money : 0), 0);
+  const html = ['all', ...ks].map(k => `<button data-v="${k}" class="${k === view ? 'on' : ''}" aria-pressed="${k === view}"${S.cl[k]?.first === d ? ' title="처음 연결한 날이라 연결한 뒤에 얻은 것만 셉니다"' : ''}>${k === 'all' ? '합계' : k + 1 + '번'} <b>${fmt(sum(k))}</b></button>`).join('');
+  if (bar._h !== html) { const f = bar.contains(document.activeElement) && document.activeElement.dataset.v; bar.innerHTML = bar._h = html; if (f) bar.querySelector(`[data-v="${f}"]`)?.focus({preventScroll: true}); }
+}
+
 // ---------- 계산 ----------
 function autoPrev(it, cur = $('date').value){
   for (const d of Object.keys(S.days).filter(d => d < cur).sort().reverse()) { const v = S.days[d][it]; if (v && v.now != null) return v.now; }
   return null;
 }
-function calc(it){
-  const e = (S.days[$('date').value] || {})[it] || {}, ap = autoPrev(it);
-  const prev = e.prev != null ? e.prev : (ap ?? 0), now = e.now != null ? e.now : null;
+function calc(it, k = view){
+  const d = $('date').value, e = (S.days[d] || {})[it] || {}, ap = k === 'all' ? autoPrev(it) : lastOf(it, k, d);
+  const prev = (e.prev != null && !(k > 0) ? e.prev : ap ?? 0) + bornOf(e, k), now = k === 'all' ? e.now ?? null : readAt(e, k);
   const gain = now == null ? 0 : now - prev, base = Prices.get(it);
   const mk = Prices.market(it); // 육의전 가격이 있으면 그 값 그대로 (유저 거래라 상재가 붙지 않음)
   const unit = mk ? mk.price : S.sangjae && !Prices.noSangjae(it) ? Math.round(base * 1.3) : base; // 무기(물품취급 마을)는 상재 없음
-  return {e, ap, now, gain, base, mk, unit, money: gain > 0 ? gain * unit : 0};
+  return {prev, now, gain, base, mk, unit, money: gain > 0 ? gain * unit : 0};
 }
 // 아이템의 모든 가격. sang: 상재가(안 붙는 물건은 0), plain·best: 상재를 끄고·켜고 계산할 때 쓰는 값
 function priceOf(it){
@@ -118,7 +161,7 @@ function drawTable(){
   const agg = new Map(), d = $('date').value;
   for (const m of S.selected) for (const [ii, r] of (MON.get(m) || [])) { const it = ITEMS[ii]; if (!agg.has(it)) agg.set(it, []); agg.get(it).push([m, r]); }
   // 화면 공유(가방)로 수량이 들어온 아이템은 고른 몬스터의 드랍표에 없어도 표에 넣는다 (체크를 풀면 뺀다)
-  if (S.showBag !== false) for (const it of Object.keys(S.days[d] || {})) if (!agg.has(it) && S.days[d][it].now != null) agg.set(it, null);
+  if (S.showBag !== false) for (const it of Object.keys(S.days[d] || {})) if (!agg.has(it) && calc(it).now != null) agg.set(it, null);
   if (!agg.size) { $('tableBox').innerHTML = '<div class="empty">왼쪽에서 사냥한 몬스터를 고르거나, 위의 "게임 화면 연결"을 누르고 가방을 열면 아이템이 여기에 나옵니다.</div>'; refreshCap(); drawTotal(); return; }
   const iq = $('iq').value.trim(), only = $('onlyHas').checked, rows = [];
   for (const [it, who] of agg) {
@@ -142,7 +185,7 @@ function refreshRow(tr){
   if (g) {
     g.textContent = c.now == null ? '—' : (c.gain > 0 ? '+' : '') + fmt(c.gain);
     g.className = 'gain ' + (c.now == null ? '' : c.gain > 0 ? 'pos' : c.gain < 0 ? 'neg' : '');
-    g.title = (c.now == null ? '오늘 수량 없음' : `전날 ${fmt(c.e.prev ?? c.ap ?? 0)}개 → 오늘 ${fmt(c.now)}개`) + ' · 눌러서 오늘 수량 고치기';
+    g.title = (c.now == null ? '오늘 수량 없음' : `전날 ${fmt(c.prev)}개 → 오늘 ${fmt(c.now)}개`) + ((g.disabled = locked($('date').value)) ? '' : ' · 눌러서 오늘 수량 고치기');
   }
   const s = tr.querySelector('.s');
   if (!s.querySelector('.mkedit')) {
@@ -173,26 +216,31 @@ function drawTotal(){
   drawDay();
   const d = $('date').value; let t = 0, np = 0;
   const ds = dropSet();
-  for (const it of Object.keys(S.days[d] || {})) { if (!counted(it, ds)) continue; const c = calc(it); if (c.gain > 0) { if (!c.unit) np++; t += c.money; } }
+  for (const it of Object.keys(S.days[d] || {})) { if (!counted(it, ds)) continue; const c = calc(it, 'all'); if (c.gain > 0) { if (!c.unit) np++; t += c.money; } }
+  drawClients(d, ds);
   $('total').textContent = fmt(t) + ' 냥';
   $('sumLab').textContent = '총 판매금액' + (np ? ` · 가격 없는 아이템 ${np}개` : '');
   const pd = Object.keys(S.days).filter(x => x < d && Object.keys(S.days[x]).length).sort();
   $('prevInfo').textContent = pd.length ? '' : '전날 기록 없음';
   window.Tabs?.changed(); // 다른 탭(1시간·히스토리·인벤토리)도 같이 다시 계산
 }
-function setCount(d, it, f, v){
-  const day = (S.days[d] ||= {}); const e = (day[it] ||= {});
-  if (v == null) delete e[f]; else e[f] = v;
+function setCount(d, it, v, k = 0){
+  const day = (S.days[d] ||= {}), e = (day[it] ||= {});
+  if (k && !e.c) e.c = e.now != null ? {0: e.now} : {};
+  if (!e.c) { if (v == null) delete e.now; else e.now = v; }
+  else if (v != null) e.c[k] = v;
+  else { delete e.c[k]; if (e.b) { delete e.b[k]; if (!Object.keys(e.b).length) delete e.b; } if (!Object.keys(e.c).length) { delete e.c; delete e.now; } }
   if (!Object.keys(e).length) delete day[it];
+  resum(it, d);
 }
 // 수량 칸을 누르면 오늘 수량을 직접 고칠 수 있다 (보통은 화면 공유로 자동)
 $('tableBox').addEventListener('click', ev => {
   const g = ev.target.closest('.gain'); if (!g) return;
-  const tr = g.closest('tr'), it = tr.dataset.i, c = calc(it);
+  const tr = g.closest('tr'), it = tr.dataset.i, c = calc(it); if (locked($('date').value)) return;
   const td = g.parentElement; td.innerHTML = `<input class="n q" type="number" min="0" inputmode="numeric" value="${c.now ?? ''}" aria-label="오늘 수량" placeholder="오늘 수량">`;
   const inp = td.firstChild; inp.focus(); inp.select();
   let fin = false;
-  const done = keep => { if (fin) return; fin = true; if (keep) { setCount($('date').value, it, 'now', inp.value === '' ? null : Math.max(0, Math.round(+inp.value))); save(); window.Tabs?.edited($('date').value, it); } td.innerHTML = '<button class="gain" data-a="edit"></button>'; refreshAll(); };
+  const done = keep => { if (fin) return; fin = true; if (keep) { editCount($('date').value, it, inp.value === '' ? null : Math.max(0, Math.round(+inp.value))); save(); window.Tabs?.edited($('date').value, it); } td.innerHTML = '<button class="gain" data-a="edit"></button>'; refreshAll(); };
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.dataset.x = 1; inp.blur(); } });
   inp.addEventListener('blur', () => done(!inp.dataset.x));
   inp.addEventListener('change', () => done(true));
@@ -300,7 +348,7 @@ function syncCap(){
   if (diff) capRows = [...capRows.filter(r => !r.pre), ...out.sort((a, b) => a.item.localeCompare(b.item, 'ko'))];
   return diff;
 }
-function applyResult(res){
+function applyResult(res, k = 0){ // k: 수량을 읽은 클라이언트
   capBusy = true; try { // 가격을 저장하는 동안 표의 줄 번호가 바뀌지 않게
   for (const x of res.shop || []) {
     const item = x.item ? resolve(x.item, x.notInList && x.exact) || x.item : match(x.name), pre = capRows.findIndex(r => r.pre && item && r.item === item);
@@ -313,34 +361,36 @@ function applyResult(res){
   }
   } finally { capBusy = false; }
   if (res.shop?.length) drawCap();
-  const d = today(), applied = [], skipped = [];
+  const d = today(), applied = [], skipped = [], was = it => readAt((S.days[d] || {})[it], k);
+  if (k && res.inventory && !S.cl[k]) { S.cl[k] = {first: d}; save(); refreshAll(); }
   for (const x of res.inventory || []) { const item = x.item ? resolve(x.item) || x.item : match(x.name); if (item && x.sure !== false) applied.push([item, x.count]); else skipped.push(x.name); }
-  const changed = applied.filter(([it, c]) => (S.days[d] || {})[it]?.now !== c);
+  const changed = applied.filter(([it, c]) => was(it) !== c);
   if (changed.length) {
-    lastApply = {d, rows: changed.map(([it]) => [it, (S.days[d] || {})[it]?.now ?? null])};
-    for (const [it, c] of changed) setCount(d, it, 'now', c);
+    lastApply = {d, k, rows: changed.map(([it]) => [it, was(it)])};
+    // 처음 연결한 날: 일단 원래 있던 것으로 두고, 그 뒤에 얻은 만큼은 tabs.js가 born으로 알려 준다
+    for (const [it, c] of changed) { setCount(d, it, c, k); const e = S.days[d][it]; if (k && S.cl[k].first === d && e.b?.[k] == null) (e.b ||= {})[k] = c; }
     save();
     const fresh = changed.some(([it]) => !document.querySelector(`#tableBox tr[data-i="${CSS.escape(it)}"]`));
     const moved = $('date').value !== d; if (moved) $('date').value = d;
     if (fresh || moved) drawTable(); else refreshAll();
-    drawCnt(changed, skipped);
+    drawCnt(changed, skipped, k);
   }
   return {shop: (res.shop || []).length, inv: changed.length};
 }
-function drawCnt(applied, skipped){
-  $('cntBox').innerHTML = `<div class="cnt"><b>인벤토리 수량 반영 (${new Date().toLocaleTimeString('ko-KR')})</b> <button class="lnk" id="undo">되돌리기</button><br>
+function drawCnt(applied, skipped, k){
+  $('cntBox').innerHTML = `<div class="cnt"><b>${used().length > 1 ? k + 1 + '번 ' : ''}인벤토리 수량 반영 (${new Date().toLocaleTimeString('ko-KR')})</b> <button class="lnk" id="undo">되돌리기</button><br>
     ${applied.map(([it, c]) => esc(it) + ' ' + fmt(c) + '개').join(' · ')}
     ${skipped.length ? `<br><span class="warn">못 맞춘 것: ${skipped.map(esc).join(' · ')}</span>` : ''}</div>`;
 }
 $('cntBox').addEventListener('click', e => {
   if (e.target.id !== 'undo' || !lastApply) return;
-  for (const [it, v] of lastApply.rows) setCount(lastApply.d, it, 'now', v);
+  for (const [it, v] of lastApply.rows) setCount(lastApply.d, it, v, lastApply.k);
   save(); lastApply = null; refreshAll(); $('cntBox').innerHTML = '<div class="cnt">방금 반영한 수량을 되돌렸습니다.</div>';
 });
 // 아이템 상재 가격 표: 체크 / 읽은 이름 / 아이템명 / 가격 / 기본가격(상재) / 합계(기본가격 × 오늘 획득)
 // 육의전 가격을 넣은 아이템은 여기서도 그 값으로 (두 표의 합계가 어긋나지 않게)
 const capUnit = r => Prices.market(r.item) ? Prices.market(r.item).price : S.sangjae && !r.goods && !Prices.noSangjae(r.item) ? Math.round(toBase(r.price) * 1.3) : toBase(r.price);
-const capGain = r => ITEMS.includes(r.item) && counted(r.item) ? Math.max(0, calc(r.item).gain) : 0;
+const capGain = r => ITEMS.includes(r.item) && counted(r.item) ? Math.max(0, calc(r.item, 'all').gain) : 0;
 // 이 가격이 어디서 왔는지: 육의전 / 물품취급 마을 / 아직 마을 창을 안 연 무기
 const capNote = r => r.pre && !r.goods && Prices.market(r.item)?.src !== 'fixed' ? (r.kind === 'yuk' ? '' : `<small class="muted">${r.from ? `공유 가격 · ${r.from}명` : '내가 저장한 가격'}</small>`) : Prices.market(r.item)?.src === 'fixed' ? '<small class="muted">고정 가격 · 상재 없음</small>' : r.kind === 'yuk' ? '<small class="muted">육의전 최저가</small>' : r.place ? `<small class="muted">${esc(r.place)} (물품취급 마을) · 상재 없음</small>` : r.kind === 'goods' && !r.price ? '<small class="warn">물품취급 마을을 열면 가격이 들어갑니다</small>' : r.goods ? '<small class="muted">무기 · 상재 없음</small>' : '';
 let capTop = false;
@@ -366,7 +416,7 @@ const capRow = tr => capRows.find(r => r.id === +tr.dataset.k); // 줄 순서가
 // 수량이 있는데 합계가 0일 때 그 까닭
 function capWhy(r){
   if (!ITEMS.includes(r.item)) return '';
-  const c = calc(r.item); if (!(c.now > 0)) return '';
+  const c = calc(r.item, 'all'); if (!(c.now > 0)) return '';
   return !counted(r.item) ? '"인벤토리 아이템 포함"이 꺼져 있음' : c.gain <= 0 ? `전날 ${fmt(c.now - c.gain)}개 → 오늘 ${fmt(c.now)}개` : '';
 }
 function refreshCap(){
@@ -414,10 +464,10 @@ $('resetBox').onclick = e => {
   const r = e.target.dataset.r; if (!r) return;
   if (r === 'close') drawReset('');
   if (r === 'count') {
-    const d = $('date').value; wiped = {d, day: S.days[d], cap: capRows}; delete S.days[d]; capRows = []; lastApply = null;
+    const d = $('date').value; wiped = {d, day: S.days[d], cap: capRows}; delete S.days[d]; for (const it in wiped.day) resum(it, d); capRows = []; lastApply = null;
     window.ScreenRead?.restart(); $('cntBox').innerHTML = ''; save(); drawCap(); drawTable(); refreshAll(); drawReset('done');
   }
-  if (r === 'undo' && wiped) { if (wiped.day) S.days[wiped.d] = wiped.day; capRows = wiped.cap; wiped = null; save(); drawCap(); drawTable(); refreshAll(); drawReset(''); }
+  if (r === 'undo' && wiped) { if (wiped.day) { S.days[wiped.d] = wiped.day; for (const it in wiped.day) resum(it, wiped.d); } capRows = wiped.cap; wiped = null; save(); drawCap(); drawTable(); refreshAll(); drawReset(''); }
   if (r === 'all') drawReset('sure');
   if (r === 'yes') { const wipe = () => { for (const k of Object.keys(localStorage)) if (k.startsWith('gersang-calc-')) localStorage.removeItem(k); }; wipe(); addEventListener('pagehide', wipe); location.reload(); } // 화면 색만 남긴다
 };
@@ -434,8 +484,8 @@ setFont(document.documentElement.dataset.font);
 // ---------- 시작 ----------
 $('date').value = today(); drawDay();
 drawSel();
-fetch('groups.json?v=202612240513').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612240513').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612241236').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612241236').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));
@@ -458,5 +508,13 @@ fetch('drops.json?v=202612240513').then(r => r.json()).then(data => {
 
 window.App = {drawRates, applyResult, resolve, priceOf, inTotal(){ const ds = dropSet(); return it => counted(it, ds); }, days: () => S.days, sangjae: () => !!S.sangjae, today, server: () => S.server, hasRow: (it, vid) => capRows.some(r => !r.pre && ((it && r.item === it) || (vid && r.vid === vid))),
   // 가방 이름을 고쳤을 때: 예전 이름에 넣었던 오늘 수량 지우기
-  clearToday(it){ const d = today(); if ((S.days[d] || {})[it]?.now == null) return; setCount(d, it, 'now', null); save(); refreshAll(); }, items: () => ITEMS, selectedItems: () => [...new Set(S.selected.flatMap(m => (MON.get(m) || []).map(([i]) => ITEMS[i])))]};
+  clearToday(it, k = 0){ const d = today(); if (readAt((S.days[d] || {})[it], k) == null) return; setCount(d, it, null, k); save(); refreshAll(); },
+  view: () => view, clients: used, connChanged(){ if (view !== 'all' && !window.ScreenRead?.connected(view)) setView('all'); else drawTotal(); }, // 보던 번호의 연결이 끊기면 합계로
+  firstDay: k => S.cl[k]?.first === today(),
+  // 처음 연결한 날의 클라이언트: 오늘 수량에서 연결한 뒤에 얻은 것(gain: 아이템 → 수)을 뺀 나머지가 원래 있던 것
+  born(k, gain){
+    let hit = false;
+    for (const [it, e] of Object.entries(S.days[today()] || {})) { const c = readAt(e, k); if (c == null) continue; const b = Math.max(0, c - (gain.get(it) || 0)); if (e.b?.[k] !== b) { (e.b ||= {})[k] = b; hit = true; } }
+    if (hit) { save(); refreshAll(); }
+  }, items: () => ITEMS, selectedItems: () => [...new Set(S.selected.flatMap(m => (MON.get(m) || []).map(([i]) => ITEMS[i])))]};
 }

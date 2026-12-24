@@ -20,7 +20,7 @@ window.Recognizer = (() => {
   }
   async function loadGlyphs(items){
     if (index && index.items === items) return;
-    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612240513').then(r => r.json()).then(raw => {
+    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612241236').then(r => r.json()).then(raw => {
       // 글자마다 12줄: 온각 3자리 16진수, 반각(영문·숫자) 2자리
       const out = {}, full = new Map(), halfM = new Map();
       for (const [ch, h] of Object.entries(raw)) {
@@ -255,9 +255,18 @@ window.Recognizer = (() => {
     if (!tplCache.has(s)) { const t = tight(render(s)), on = [], off = []; t.forEach((r, y) => [...r].forEach((c, x) => (c === '1' ? on : off).push([x, y]))); tplCache.set(s, {w: t[0].length, h: t.length, on, off}); }
     return tplCache.get(s);
   }
+  // 밝기가 T를 넘는 점만 1. sum: 왼쪽 위 구석부터 그 자리까지의 1의 수 (네모 안의 수를 바로 구할 때 씀)
+  function brightMap(D, W, H, T){
+    const M = new Uint8Array(W * H), I = M.sum = new Int32Array((W + 1) * (H + 1));
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0, n = 0, k = (y + 1) * (W + 1) + 1; x < W; x++, i++, k++) { const j = i * 4; if (D[j] > T || D[j+1] > T || D[j+2] > T) { M[i] = 1; n++; } I[k] = I[k - W - 1] + n; }
+    return M;
+  }
   function findText(M, W, s, x0, y0, x1, y1){
     const t = template(s), lim = Math.floor(t.on.length * 0.06), limOff = Math.floor(t.off.length * 0.06);
+    // 네모 안의 밝은 점 수가 글자의 점 수와 비슷한 자리만 한 점씩 맞춰 본다 (결과는 같고 훨씬 빠르다)
+    const I = M.sum, V = W + 1, min = t.on.length - lim, max = t.on.length + limOff;
     for (let y = Math.max(0, y0); y <= y1 - t.h; y++) next: for (let x = Math.max(0, x0); x <= x1 - t.w; x++) {
+      const p = y * V + x, q = p + t.h * V, n = I[q + t.w] - I[q] - I[p + t.w] + I[p]; if (n < min || n > max) continue;
       let bad = 0; for (const [a, b] of t.on) if (!M[(y + b) * W + x + a] && ++bad > lim) continue next;
       bad = 0; for (const [a, b] of t.off) if (M[(y + b) * W + x + a] && ++bad > limOff) continue next;
       return {x, y, w: t.w, h: t.h};
@@ -267,7 +276,7 @@ window.Recognizer = (() => {
   // 이 창의 줄은 다른 창(굴림체 12점)과 달리 굴림 11점이고 글자마다 폭이 다르다 → 전용 글자 모양(glyphs11.json)으로 읽는다
   let G11 = null, loading11 = null;
   async function load11(){
-    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612240513').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
+    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612241236').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
       const all = Object.entries(raw).map(([ch, [w, h]]) => ({ch, w, cols: Array.from({length: w}, (_, x) => { let v = 0; for (let y = 0; y < 13; y++) if (parseInt(h.slice(y*4, y*4+4), 16) >> (15 - x) & 1) v |= 1 << y; return v; })}));
       return {num: all.filter(g => /[\d,]/.test(g.ch)), date: all.filter(g => /[\d\-: ]/.test(g.ch)), all};
     }).catch(e => { loading11 = null; throw e; }));
@@ -288,9 +297,9 @@ window.Recognizer = (() => {
     }
     return best;
   }
-  async function readVillage(D, W, H){
+  async function readVillage(D, W, H, maps = T => brightMap(D, W, H, T)){
     for (const T of [170, 130, 100]) {
-      const M = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) M[i] = Math.max(D[i*4], D[i*4+1], D[i*4+2]) > T ? 1 : 0;
+      const M = maps(T);
       const p = findText(M, W, '취급마을', 0, 0, W, H); if (!p) continue;
       const buyH = findText(M, W, '구매', p.x + 100, p.y - 3, Math.min(W, p.x + 340), p.y + p.h + 4); if (!buyH) continue;
       const near = (t, a, b) => findText(M, W, t, a, p.y - 3, b, p.y + p.h + 4), dateH = near('날짜', p.x + 60, buyH.x), sellH = near('판매', p.x + 100, buyH.x);
@@ -326,9 +335,9 @@ window.Recognizer = (() => {
   // ---------- 육의전(유저 거래) 물품 목록 창 ----------
   // 표 제목 "판매개수 · 단가"를 찾아 칸 위치를 정하고, 줄마다 물품명과 단가(초록 글자)를 읽는다.
   // partial = 마우스 등에 가려 못 읽은 줄이 있음, query = 위쪽 "물품명" 검색 칸에 적힌 글자 후보 (빈 칸이면 [])
-  function readMarket(D, W, H){
+  function readMarket(D, W, H, maps = T => brightMap(D, W, H, T)){
     for (const T of [170, 130, 100]) {
-      const M = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) M[i] = Math.max(D[i*4], D[i*4+1], D[i*4+2]) > T ? 1 : 0;
+      const M = maps(T);
       const q = findText(M, W, '판매개수', 0, 0, W, H); if (!q) continue;
       const u = findText(M, W, '단가', q.x + 150, q.y - 3, Math.min(W, q.x + 320), q.y + q.h + 4); if (!u) continue;
       const nx = [Math.max(0, q.x - 284), q.x - 40], px = [u.x - 30, Math.min(W - 1, u.x + 54)];
@@ -363,7 +372,8 @@ window.Recognizer = (() => {
     const W = canvas.width, H = canvas.height;
     const D = canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data;
     await loadGlyphs(opt.items);
-    const village = await readVillage(D, W, H), market = village ? null : readMarket(D, W, H), boxes = yellowBoxes(D, W, H); if (!boxes.length) return {shop: [], inventory: [], village, market};
+    const kept = {}, maps = T => kept[T] ||= brightMap(D, W, H, T); // 두 창을 찾을 때 같이 쓴다
+    const village = await readVillage(D, W, H, maps), market = village ? null : readMarket(D, W, H, maps), boxes = yellowBoxes(D, W, H); if (!boxes.length) return {shop: [], inventory: [], village, market};
     const shop = [], noPrice = [], goods = [];
     for (const b of boxes.slice(0, 6)) {
       // 가격 줄 전체를 글자로 읽고, 안 되면 숫자 덩어리만 맞춘다

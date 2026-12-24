@@ -26,30 +26,48 @@ window.Tabs = (() => {
   const draw = () => { if (cur === 'hour') { drawHour(); drawPast(); } if (cur === 'hist') drawHist(); if (cur === 'inv') drawInv(); if (cur === 'rate') App.drawRates(); };
 
   // ---------- 시간당 상재 ----------
-  // run: {asked, start(가방을 처음 읽은 때), end, late(끝난 뒤 가방을 다시 읽기 시작한 때), recs}
+  // run: {asked, start(가방을 처음 읽은 때), end, cl: {클라이언트 번호: {recs, late(끝난 뒤 가방을 다시 읽기 시작한 때), done(마지막까지 셈)}}}
   // recs: [{f 그림, item 이름('' = 모름), last 지금 보이는 만큼의 수량, ref 아는 전체 수량, gain 얻은 수량, base 시작할 때 있던 것, p 한 번 더 확인할 늘어난 수, low 줄어든 것을 처음 본 때}]
   const HKEY = 'gersang-calc-hour-v1', HOUR = 3600000;
   const H = {run: null, past: [], ...load(HKEY, {})};
   const saveH = () => store(HKEY, H);
-  let lastTrack = 0; // 가방을 마지막으로 읽은 때
+  if (H.run && !H.run.cl) { H.run.cl = H.run.start ? {0: {recs: H.run.recs, late: H.run.late}} : {}; delete H.run.recs; } // 클라이언트가 하나이던 때의 기록
+  const last = [0, 0, 0]; // 클라이언트마다 가방을 마지막으로 읽은 때
+  const going = r => Object.entries(r.cl).filter(([, s]) => s.recs); // 세고 있는 클라이언트 [번호, 상태]
+  const recsOf = r => going(r).flatMap(([, s]) => s.recs);
 
-  function track(t){
-    const now = Date.now(), r = H.run, gap = now - lastTrack; lastTrack = now;
+  function track(t, k = 0){
+    const now = Date.now(), r = H.run, gap = now - last[k]; last[k] = now;
+    firstDay(t, k, now);
     if (!r) return;
-    if (!r.start) {
-      r.seen = (r.seen || 0) + 1;
-      if (!t.cells || r.seen < 2) return; // 시작을 누른 뒤 두 번 읽어, 누르기 직전에 바뀐 수량까지 시작점에 넣는다
-      r.start = now; r.end = now + HOUR; r.recs = [];
-      for (const u of t.list) add(r.recs, u, true);
+    const s = (r.cl[k] ||= {seen: 0});
+    if (!s.recs) {
+      s.seen++;
+      if (!t.cells || s.seen < 2 || (r.start && now >= r.end)) return; // 시작을 누른 뒤 두 번 읽어, 누르기 직전에 바뀐 수량까지 시작점에 넣는다
+      if (!r.start) { r.start = now; r.end = now + HOUR; }
+      s.recs = []; for (const u of t.list) add(s.recs, u, true);
       saveH(); if (cur === 'hour') drawHour(); return;
     }
     if (now >= r.end) {
       if (now - r.end > 600000) { finish(); return; } // 끝난 지 10분이 넘었으면 그 뒤에 얻은 것일 수 있어 더 세지 않는다
-      if (!r.late) { if (gap < 15000) { finish(); return; } r.late = now; }
+      if (s.done) return;
+      if (!s.late) { if (gap < 15000) { s.done = true; endIfAll(r); return; } s.late = now; }
     }
-    count(r.recs, t, now);
-    if (r.late && now - r.late >= 12000) { finish(); return; } // 닫혀 있던 가방을 다시 열었으면 12초 동안 마지막으로 센다
+    count(s.recs, t, now);
+    if (s.late && now - s.late >= 12000) { s.done = true; endIfAll(r); return; } // 닫혀 있던 가방을 다시 열었으면 12초 동안 마지막으로 센다
     saveH(); if (cur === 'hour') drawHour();
+  }
+  const endIfAll = r => { if (going(r).every(([, s]) => s.done)) { finish(); return true; } saveH(); return false; };
+  // 2·3번 클라이언트를 처음 연결한 날: 원래 있던 것이 오늘 얻은 것으로 잡히지 않게, 위와 같은 방법으로 늘어난 것만 세어 상재 탭에 알려 준다
+  const FKEY = 'gersang-calc-first-v1', F = load(FKEY, {});
+  function firstDay(t, k, now){
+    if (!k) return;
+    if (!App.firstDay(k)) { if (F[k]) { delete F[k]; store(FKEY, F); } return; }
+    const d = App.today(), f = F[k]?.d === d ? F[k] : (F[k] = {d, seen: 0});
+    if (f.recs) count(f.recs, t, now);
+    else { f.seen++; if (!t.cells || f.seen < 2) return; f.recs = []; for (const u of t.list) add(f.recs, u, true); }
+    const g = new Map(); for (const x of f.recs) if (x.item && x.gain > 0) g.set(x.item, (g.get(x.item) || 0) + x.gain);
+    App.born(k, g); store(FKEY, F);
   }
   const add = (recs, u, base) => { const x = {f: u.f, item: u.item, last: base ? u.n : 0, ref: base ? u.n : 0, gain: 0, base, p: 0, low: 0}; recs.push(x); return x; };
   function count(recs, t, now){
@@ -88,22 +106,22 @@ window.Tabs = (() => {
       }
     }
   }
-  const gained = recs => recs.filter(x => x.item && x.gain > 0).map(x => { const p = App.priceOf(x.item); return {item: x.item, n: x.gain, plain: p.plain, best: p.best}; });
+  const gained = recs => { const by = new Map(); for (const x of recs) if (x.item && x.gain > 0) by.set(x.item, (by.get(x.item) || 0) + x.gain); return [...by].map(([item, n]) => { const p = App.priceOf(item); return {item, n, plain: p.plain, best: p.best}; }); };
   const unnamed = recs => recs.reduce((a, x) => a + (x.item ? 0 : x.gain), 0);
   const unit = x => App.sangjae() ? x.best : x.plain;
   const total = items => items.reduce((a, x) => a + unit(x) * x.n, 0);
   function finish(early){
     const r = H.run; if (!r) return; H.run = null;
     if (!r.start) { saveH(); stopClock(); draw(); return; }
-    const items = gained(r.recs), end = early ? Math.min(Date.now(), r.end) : r.end;
-    if (!early || items.length) H.past.unshift({start: r.start, end, items, unnamed: unnamed(r.recs)});
+    const recs = recsOf(r), items = gained(recs), end = early ? Math.min(Date.now(), r.end) : r.end;
+    if (!early || items.length) H.past.unshift({start: r.start, end, items, unnamed: unnamed(recs)});
     saveH(); stopClock(); draw(); if (!early && Date.now() - end < 1800000) alarm(total(items)); // 한참 지나 다시 연 것이면 조용히 기록만
   }
   $('hStart').onclick = () => {
     if (H.run) return;
     sound(); hush();
-    if (Date.now() - lastTrack > 15000) window.Bag?.stale();
-    H.run = {asked: Date.now(), start: 0, end: 0, recs: []}; saveH(); startClock(); drawHour();
+    last.forEach((t, k) => { if (Date.now() - t > 15000) window.Bag?.at(k).stale(); });
+    H.run = {asked: Date.now(), start: 0, end: 0, cl: {}}; saveH(); startClock(); drawHour();
   };
   $('hStop').onclick = () => finish(true);
 
@@ -122,19 +140,21 @@ window.Tabs = (() => {
     $('tabLeft').textContent = r.start ? mmss(r.end - now) : '대기';
     if (cur === 'hour') drawClock();
     if (!r.start || now < r.end) return;
-    if (r.late) { if (now - r.late > 60000) finish(); return; } // 마지막으로 세다가 가방을 다시 닫음
-    if (now - lastTrack < 15000 || now - r.end > 600000) { finish(); return; } // 가방이 열려 있었으면 바로 끝
-    if (!rang) { rang = true; alarm(null); drawClock(); }
+    if (now - r.end > 600000) { finish(); return; }
+    for (const [k, s] of going(r)) if (s.late ? now - s.late > 60000 : now - last[k] < 15000) s.done = true; // 마지막으로 세다가 가방을 다시 닫음 / 가방이 열려 있었으면 바로 끝
+    if (endIfAll(r)) return;
+    if (!rang && !going(r).some(([, s]) => s.late)) { rang = true; alarm(null); drawClock(); }
   }
   function drawClock(){
-    const r = H.run, now = Date.now(), on = window.ScreenRead?.connected?.();
+    const r = H.run, now = Date.now(), on = window.ScreenRead?.connected?.(), many = App.clients().length > 1;
+    const shut = r?.start ? going(r).filter(([k, s]) => !s.done && now - last[k] > 15000).map(([k]) => +k + 1 + '번') : [], who = many ? shut.join('·') + ' ' : '';
     $('hClock').textContent = r?.start ? mmss(r.end - now) : '60:00';
     $('hStart').hidden = !!r; $('hStop').hidden = !r; $('hStop').textContent = r?.start && now >= r.end ? '지금 끝내기' : r && !r.start ? '취소' : '그만하기';
-    const m = !r ? '시작하기 전에 가방을 맨 아래까지 한 번 내려 보면 더 정확합니다.'
+    const m = !r ? many ? '세는 클라이언트의 가방을 모두 열어 두고 시작해 주세요. 가방을 맨 아래까지 한 번 내려 보면 더 정확합니다.' : '시작하기 전에 가방을 맨 아래까지 한 번 내려 보면 더 정확합니다.'
       : !on ? (r.start ? '화면 연결이 끊겨 있습니다. 시간은 계속 갑니다. ' : '') + '탭 아래 "게임 화면 연결"을 누르고 가방을 열어 주세요.'
       : !r.start ? '가방을 열어 주세요. 가방을 읽는 순간부터 60분을 잽니다.'
-      : now >= r.end ? '1시간이 끝났습니다. 가방을 열어 두시면 마지막으로 한 번 세고 마칩니다.'
-      : now - lastTrack > 15000 ? '가방이 닫혀 있습니다. 가방을 열면 그동안 늘어난 것까지 셉니다.'
+      : now >= r.end ? `1시간이 끝났습니다. ${who}가방을 열어 두시면 마지막으로 한 번 세고 마칩니다.`
+      : shut.length ? who + '가방이 닫혀 있습니다. 가방을 열면 그동안 늘어난 것까지 셉니다.'
       : '세는 중입니다. 시작할 때 있던 것은 빼고 늘어난 것만 셉니다.';
     if ($('hMsg').textContent !== m) $('hMsg').textContent = m;
   }
@@ -143,7 +163,7 @@ window.Tabs = (() => {
     un ? `<tr><td class="l">이름 모르는 아이템<small class="muted">마우스를 한 번 올리거나 인벤토리 탭에서 이름을 골라 주세요</small></td><td>+${fmt(un)}</td><td>—</td><td>—</td></tr>` : ''}</tbody></table></div>` : '';
   function drawHour(){
     drawClock();
-    const r = H.run, items = r ? gained(r.recs) : [], un = r ? unnamed(r.recs) : 0;
+    const r = H.run, items = r ? gained(recsOf(r)) : [], un = r ? unnamed(recsOf(r)) : 0;
     $('hTotal').textContent = fmt(total(items)) + ' 냥';
     $('hLab').textContent = '1시간 동안 얻은 금액' + (App.sangjae() ? ' (상재 포함)' : '');
     $('hTable').innerHTML = itemTable(items, un) || (r?.start ? '<div class="empty">아직 새로 얻은 아이템이 없습니다.</div>' : '<div class="empty">시작을 누르면 그때부터 1시간 동안 얻은 아이템이 여기에 쌓입니다.</div>');
@@ -193,7 +213,7 @@ window.Tabs = (() => {
     const days = App.days(), last = new Map(), out = new Map(); let first = '';
     for (const d of Object.keys(days).sort()) {
       const got = []; let any = false;
-      for (const [it, e] of Object.entries(days[d])) if (e.now != null) { any = true; const g = e.now - (e.prev ?? last.get(it) ?? 0); if (g > 0) got.push([it, g]); }
+      for (const [it, e] of Object.entries(days[d])) if (e.now != null) { any = true; const g = e.now - (e.prev ?? last.get(it) ?? 0) - Object.values(e.b || {}).reduce((a, n) => a + n, 0); if (g > 0) got.push([it, g]); }
       for (const [it, e] of Object.entries(days[d])) if (e.now != null) last.set(it, e.now);
       if (!any) continue; if (!first) first = d; out.set(d, got);
     }
@@ -256,20 +276,21 @@ window.Tabs = (() => {
 
   // ---------- 인벤토리 ----------
   // 마지막으로 읽은 가방을 남겨 두어, 연결하지 않았을 때도 볼 수 있다
-  const BKEY = 'gersang-calc-bag-v1'; let B = load(BKEY, null), bagKey = '';
-  function bag(list){
+  const BKEY = k => 'gersang-calc-bag-v1' + (k ? '-' + (k + 1) : ''), BS = [0, 1, 2].map(k => load(BKEY(k), null)), bagKeys = ['', '', ''];
+  const bagsShown = () => BS.map((b, k) => b && {...b, k}).filter(b => b && (App.view() === 'all' || App.view() === b.k)); // 위에서 고른 클라이언트의 가방 (합계면 모두)
+  function bag(list, k = 0){
     if (!list.length) return;
-    const key = JSON.stringify(list.map(u => [u.item, u.n])), same = key === bagKey; bagKey = key;
-    B = {at: Date.now(), list: list.map(u => ({item: u.item, n: u.n, img: u.img}))};
-    if (!same) store(BKEY, B);
+    const key = JSON.stringify(list.map(u => [u.item, u.n])), same = key === bagKeys[k]; bagKeys[k] = key;
+    BS[k] = {at: Date.now(), list: list.map(u => ({item: u.item, n: u.n, img: u.img}))};
+    if (!same) store(BKEY(k), BS[k]);
     if (cur === 'inv') { if (same) invNote(); else drawInv(); }
   }
-  const invNote = () => { $('invNote').textContent = B ? `${new Date(B.at).toLocaleString('ko-KR', {month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'})}에 읽은 가방입니다. 가방을 맨 아래까지 내려 보면 모두 들어옵니다.` : ''; };
+  const invNote = () => { const l = bagsShown(), many = App.clients().length > 1; $('invNote').textContent = l.length ? `${l.map(b => (many ? b.k + 1 + '번 ' : '') + new Date(b.at).toLocaleString('ko-KR', {month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'})).join(', ')}에 읽은 가방입니다. 가방을 맨 아래까지 내려 보면 모두 들어옵니다.` : ''; };
   function drawInv(){
     invNote();
-    if (!B) { $('invBox').innerHTML = '<div class="empty">탭 아래 "게임 화면 연결"을 누르고 가방을 열면 아이템마다 가격이 나옵니다.</div>'; return; }
+    const shownNow = bagsShown(); if (!shownNow.length) { $('invBox').innerHTML = '<div class="empty">탭 아래 "게임 화면 연결"을 누르고 가방을 열면 아이템마다 가격이 나옵니다.</div>'; return; }
     const by = new Map(), rows = [];
-    for (const u of B.list) { const o = u.item && by.get(u.item); if (o) { o.n += u.n; continue; } const r = {...u}; if (u.item) by.set(u.item, r); rows.push(r); }
+    for (const u of shownNow.flatMap(b => b.list)) { const o = u.item && by.get(u.item); if (o) { o.n += u.n; continue; } const r = {...u}; if (u.item) by.set(u.item, r); rows.push(r); }
     for (const r of rows) { r.p = r.item ? App.priceOf(r.item) : {base: 0, sang: 0, mk: null, plain: 0, best: 0}; r.u = App.sangjae() ? r.p.best : r.p.plain; r.sum = r.u * r.n; }
     rows.sort((a, b) => b.sum - a.sum || !a.item - !b.item || a.item.localeCompare(b.item, 'ko'));
     const none = rows.filter(r => !r.u).length, top = $('invBox').querySelector('.tw')?.scrollTop || 0;
