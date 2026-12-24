@@ -106,7 +106,7 @@ async function readNow(o, force){
     }
     // 설명 창 가격: 노란 "판매가격" 줄이 있을 때만 글자 읽기
     if (window.Recognizer) {
-      const res = await Recognizer.read(c, {items: App.items(), hint: App.selectedItems(), tipAt: bag?.tipAt});
+      const res = await Recognizer.read(c, {items: App.items(), hint: App.selectedItems(o.k), tipAt: bag?.tipAt});
       for (const x of res.shop) if (x.item && x.sure !== false) x.item = App.resolve(x.item, x.notInList && x.exact) || x.item; // 띄어쓰기만 다른 이름은 우리 이름으로, 드랍표에 없는 이름은 새로 더함
       if (res.noPrice?.length) parts.push(res.noPrice.join(', ') + ': 마을마다 가격이 다른 물건입니다. 물품취급 마을 창을 열면 가격이 들어갑니다');
       if (res.shop.length) { App.applyResult({shop: res.shop}); parts.push(`가격 ${res.shop.map(x => (x.item || x.name) + ' ' + x.price.toLocaleString('ko-KR') + '냥').join(', ')}`); }

@@ -37,7 +37,7 @@ let RATES = new Map(), rateOf = '';
 const pct = r => +(r * 100).toPrecision(6) + '%';
 function drawRates(){
   if (!RATES.size) return;
-  if (!rateOf) rateOf = S.selected.find(n => RATES.has(n)) || [...MON.keys()][0];
+  if (!rateOf) rateOf = picks('all').find(n => RATES.has(n)) || [...MON.keys()][0];
   const q = $('rq').value.trim();
   $('rlist').innerHTML = [...MON.keys()].filter(n => !q || n.includes(q)).sort((a, b) => a.includes('[도감 외') - b.includes('[도감 외')).map(n => `<button data-r="${esc(n)}" aria-pressed="${n === rateOf}" class="${n === rateOf ? 'on' : ''}">${esc(n)}</button>`).join('') || '<p class="muted">찾는 몬스터가 없습니다.</p>';
   drawRate();
@@ -60,7 +60,7 @@ function drawList(){
     if (hide && /\[도감 외/.test(n)) continue;
     if (elem !== '전체' && elemOf(n) !== elem) continue;
     const mt = mates(n);
-    out.push(`<button data-m="${esc(n)}" class="${S.selected.includes(n) ? 'on' : ''}"><span>${esc(n)}${mt.length ? `<em>+ ${esc(mt.join(', '))}</em>` : ''}</span></button>`);
+    out.push(`<button data-m="${esc(n)}" class="${picks(who).includes(n) ? 'on' : ''}"><span>${esc(n)}${mt.length ? `<em>+ ${esc(mt.join(', '))}</em>` : ''}</span></button>`);
   }
   $('mlist').innerHTML = out.join('') || '<p class="muted">찾는 몬스터가 없습니다.</p>';
 }
@@ -70,25 +70,41 @@ $('q').oninput = drawList; $('hideExtra').onchange = drawList;
 let GROUPS = {};
 S.auto ||= {}; // 같이 들어온 몬스터 → 데려온 몬스터
 const mates = n => (GROUPS[n] || []).map(([m]) => m).filter(m => m !== n && MON.has(m));
-function toggle(n){
-  const i = S.selected.indexOf(n);
+// 고른 몬스터는 클라이언트마다 따로: 1번은 S.selected·S.auto, 2·3번은 S.mob[번호] = {selected, auto}
+const NOPICK = {selected: [], auto: {}}, mobOf = k => (k ? S.mob?.[k] : S) || NOPICK;
+const picks = k => k === 'all' ? [...new Set([0, 1, 2].flatMap(k => mobOf(k).selected))] : mobOf(k).selected;
+let who = 0; // 왼쪽 목록에서 고르면 들어갈 클라이언트
+const linked = () => [0, 1, 2].filter(k => window.ScreenRead?.connected(k));
+const drawMobs = () => { drawFor(); drawList(); drawSel(); drawTable(); };
+function toggle(n, k = who){
+  const o = k ? ((S.mob ||= {})[k] ||= {selected: [], auto: {}}) : S, i = o.selected.indexOf(n);
   if (i >= 0) {
-    S.selected.splice(i, 1); delete S.auto[n];
-    for (const [m, by] of Object.entries(S.auto)) if (by === n) { delete S.auto[m]; const k = S.selected.indexOf(m); if (k >= 0) S.selected.splice(k, 1); }
+    o.selected.splice(i, 1); delete o.auto[n];
+    for (const [m, by] of Object.entries(o.auto)) if (by === n) { delete o.auto[m]; const j = o.selected.indexOf(m); if (j >= 0) o.selected.splice(j, 1); }
   } else {
-    S.selected.push(n); delete S.auto[n];
-    for (const m of mates(n)) if (!S.selected.includes(m)) { S.selected.push(m); S.auto[m] = n; }
+    o.selected.push(n); delete o.auto[n];
+    for (const m of mates(n)) if (!o.selected.includes(m)) { o.selected.push(m); o.auto[m] = n; }
   }
-  save(); drawList(); drawSel(); drawTable();
+  save(); drawMobs();
 }
+// 몬스터를 넣을 번호 고르기. 연결된 번호만, 2번이나 3번이 연결됐을 때만 보인다
+function drawFor(){
+  const l = linked(), box = $('mobFor'); if (!l.includes(who)) who = l[0] || 0;
+  box.hidden = !l.some(k => k);
+  const html = l.map(k => `<button data-w="${k}" class="${k === who ? 'on' : ''}" aria-pressed="${k === who}">${k + 1}번</button>`).join('');
+  if (box._h !== html) { const f = box.contains(document.activeElement) && document.activeElement.dataset.w; box.innerHTML = box._h = html; if (f) box.querySelector(`[data-w="${f}"]`)?.focus({preventScroll: true}); }
+}
+$('mobFor').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; who = +b.dataset.w; if (view !== 'all' && view !== who) setView(S.cl[who] || !who ? who : 'all'); else drawMobs(); };
+// 합계 화면에는 모든 번호의 몬스터가 번호와 함께, 번호를 고른 화면에는 그 번호 것만
+const shownFor = () => view === 'all' ? [0, 1, 2] : [view];
 function drawSel(){
-  const g = n => (GROUPS[n] || []).map(([m, c]) => m + ' ' + c).join(', ');
-  $('sel').innerHTML = S.selected.length ? S.selected.map(n => S.auto[n]
-    ? `<button class="chip mate" data-m="${esc(n)}" title="${esc(S.auto[n])} 전투에 함께 나옴 · 눌러서 빼기">${esc(n)} <small>함께</small> ✕</button>`
-    : `<button class="chip" data-m="${esc(n)}" title="${GROUPS[n] ? '전투 조합: ' + esc(g(n)) + ' · ' : ''}눌러서 해제">${esc(n)} ✕</button>`).join('') : '<span class="muted">왼쪽에서 몬스터를 골라 주세요.</span>';
+  const g = n => (GROUPS[n] || []).map(([m, c]) => m + ' ' + c).join(', '), tag = !$('mobFor').hidden || mobOf(1).selected.length || mobOf(2).selected.length;
+  $('sel').innerHTML = shownFor().map(k => { const o = mobOf(k); return o.selected.length ? (tag ? `<b class="who">${k + 1}번</b>` : '') + o.selected.map(n => o.auto[n]
+    ? `<button class="chip mate" data-k="${k}" data-m="${esc(n)}" title="${esc(o.auto[n])} 전투에 함께 나옴 · 눌러서 빼기">${esc(n)} <small>함께</small> ✕</button>`
+    : `<button class="chip" data-k="${k}" data-m="${esc(n)}" title="${GROUPS[n] ? '전투 조합: ' + esc(g(n)) + ' · ' : ''}눌러서 해제">${esc(n)} ✕</button>`).join('') : ''; }).join('') || '<span class="muted">왼쪽에서 몬스터를 골라 주세요.</span>';
 }
-$('sel').onclick = ev => { const b = ev.target.closest('[data-m]'); if (b) toggle(b.dataset.m); };
-$('clearSel').onclick = () => { S.selected = []; S.auto = {}; save(); drawList(); drawSel(); drawTable(); };
+$('sel').onclick = ev => { const b = ev.target.closest('[data-m]'); if (b) toggle(b.dataset.m, +b.dataset.k); };
+$('clearSel').onclick = () => { for (const k of shownFor()) if (k) delete S.mob?.[k]; else { S.selected = []; S.auto = {}; } save(); drawMobs(); }; // 보이는 것만 모두 해제
 
 // ---------- 클라이언트 (게임 화면 1~3번 = 0·1·2) ----------
 // 하루 기록 {now: 모든 클라이언트를 더한 수량, c: {번호: 그날 읽은 수량}, b: {번호: 그 클라이언트를 처음 연결한 날 원래 있던 수량}}
@@ -123,13 +139,15 @@ function editCount(d, it, v){
   let diff = v - l.reduce((a, [, n]) => a + n, 0);
   for (const [k, n] of l) { const to = Math.max(0, n + diff); if (to !== n) setCount(d, it, to, k); diff -= to - n; if (!diff) break; }
 }
-function setView(v){ view = v; drawTable(); refreshAll(); window.ScreenRead?.redraw(); }
+function setView(v){ view = v; if (v !== 'all') who = v; drawMobs(); refreshAll(); window.ScreenRead?.redraw(); }
 $('clBar').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v === 'all' ? 'all' : +b.dataset.v); };
 function drawClients(d, ds){
   // 지금 연결된 번호만 보여 준다. 연결을 끊어도 오늘 읽은 것은 합계에 그대로 들어 있다
   const ks = used().filter(k => window.ScreenRead?.connected(k)), bar = $('clBar'); bar.hidden = !ks.length || used().length < 2; if (bar.hidden) return;
-  const sum = k => Object.keys(S.days[d] || {}).reduce((a, it) => a + (counted(it, ds) ? calc(it, k).money : 0), 0);
-  const html = ['all', ...ks].map(k => `<button data-v="${k}" class="${k === view ? 'on' : ''}" aria-pressed="${k === view}"${S.cl[k]?.first === d ? ' title="처음 연결한 날이라 연결한 뒤에 얻은 것만 셉니다"' : ''}>${k === 'all' ? '합계' : k + 1 + '번'} <b>${fmt(sum(k))}</b></button>`).join('');
+  const sums = {all: 0, 0: 0, 1: 0, 2: 0};
+  for (const it of Object.keys(S.days[d] || {})) if (counted(it, ds)) { const {unit} = calc(it, 'all'); shares(it).forEach((n, k) => { sums[k] += n * unit; sums.all += n * unit; }); }
+  const sum = k => sums[k], off = KS.reduce((a, k) => a + (ks.includes(k) ? 0 : sums[k]), 0); // off: 지금 연결 안 된 번호로 오늘 얻은 금액
+  const html = ['all', ...ks].map(k => `<button data-v="${k}" class="${k === view ? 'on' : ''}" aria-pressed="${k === view}"${S.cl[k]?.first === d ? ' title="처음 연결한 날이라 연결한 뒤에 얻은 것만 셉니다"' : ''}>${k === 'all' ? '합계' : k + 1 + '번'} <b>${fmt(sum(k))}</b></button>`).join('') + (off > 0 ? `<small class="muted">합계에는 연결을 끊은 번호의 ${fmt(off)}냥도 들어 있습니다</small>` : '');
   if (bar._h !== html) { const f = bar.contains(document.activeElement) && document.activeElement.dataset.v; bar.innerHTML = bar._h = html; if (f) bar.querySelector(`[data-v="${f}"]`)?.focus({preventScroll: true}); }
 }
 
@@ -138,13 +156,24 @@ function autoPrev(it, cur = $('date').value){
   for (const d of Object.keys(S.days).filter(d => d < cur).sort().reverse()) { const v = S.days[d][it]; if (v && v.now != null) return v.now; }
   return null;
 }
-function calc(it, k = view){
+function countOf(it, k){
   const d = $('date').value, e = (S.days[d] || {})[it] || {}, ap = k === 'all' ? autoPrev(it) : lastOf(it, k, d);
   const prev = (e.prev != null && !(k > 0) ? e.prev : ap ?? 0) + bornOf(e, k), now = k === 'all' ? e.now ?? null : readAt(e, k);
-  const gain = now == null ? 0 : now - prev, base = Prices.get(it);
+  return {prev, now, gain: now == null ? 0 : now - prev};
+}
+// 번호별로 얻은 수. 더하면 늘 합계와 같다: 한쪽에서 줄어든 만큼(다른 번호로 옮긴 것 등)은 많이 늘어난 번호부터 뺀다
+function shares(it){
+  const n = KS.map(k => S.cl[k] || !k ? Math.max(0, countOf(it, k).gain) : 0); let over = n[0] + n[1] + n[2] - Math.max(0, countOf(it, 'all').gain);
+  if (over < 0) n[0] -= over;
+  while (over > 0) { const k = n.indexOf(Math.max(...n)), cut = Math.min(over, n[k]); n[k] -= cut; over -= cut; }
+  return n;
+}
+function calc(it, k = view){
+  let {prev, now, gain} = countOf(it, k), moved = 0; const base = Prices.get(it);
+  if (k !== 'all' && used().length > 1) { const own = shares(it)[k]; if (gain > 0) moved = gain - own; if (gain > 0 || own) gain = own; }
   const mk = Prices.market(it); // 육의전 가격이 있으면 그 값 그대로 (유저 거래라 상재가 붙지 않음)
   const unit = mk ? mk.price : S.sangjae && !Prices.noSangjae(it) ? Math.round(base * 1.3) : base; // 무기(물품취급 마을)는 상재 없음
-  return {prev, now, gain, base, mk, unit, money: gain > 0 ? gain * unit : 0};
+  return {prev, now, gain, moved, base, mk, unit, money: gain > 0 ? gain * unit : 0};
 }
 // 아이템의 모든 가격. sang: 상재가(안 붙는 물건은 0), plain·best: 상재를 끄고·켜고 계산할 때 쓰는 값
 function priceOf(it){
@@ -152,16 +181,18 @@ function priceOf(it){
   return {base, mk, sang, no: Prices.noSangjae(it), plain: mk ? mk.price : base, best: mk ? mk.price : sang || base};
 }
 // 가방에서만 읽은 아이템(고른 몬스터 드랍표에 없음)을 표·합계에 넣을지
-const dropSet = () => new Set(S.selected.flatMap(m => (MON.get(m) || []).map(([i]) => ITEMS[i])));
+const dropSet = (k = 'all') => new Set(picks(k).flatMap(m => (MON.get(m) || []).map(([i]) => ITEMS[i])));
 const counted = (it, ds) => S.showBag !== false || (ds || dropSet()).has(it);
 let redraw = false; // 육의전 가격을 넣는 중에 들어온 다시 그리기는 다 넣은 뒤로 미룬다
 function drawTable(){
   if (!MON.size) return;
   if (document.querySelector('#tableBox .mkedit')) { redraw = true; refreshCap(); return; }
   const agg = new Map(), d = $('date').value;
-  for (const m of S.selected) for (const [ii, r] of (MON.get(m) || [])) { const it = ITEMS[ii]; if (!agg.has(it)) agg.set(it, []); agg.get(it).push([m, r]); }
+  for (const m of picks(view)) for (const [ii, r] of (MON.get(m) || [])) { const it = ITEMS[ii]; if (!agg.has(it)) agg.set(it, []); agg.get(it).push([m, r]); }
   // 화면 공유(가방)로 수량이 들어온 아이템은 고른 몬스터의 드랍표에 없어도 표에 넣는다 (체크를 풀면 뺀다)
-  if (S.showBag !== false) for (const it of Object.keys(S.days[d] || {})) if (!agg.has(it) && calc(it).now != null) agg.set(it, null);
+  if (S.showBag !== false) { for (const it of Object.keys(S.days[d] || {})) if (!agg.has(it) && calc(it).now != null) agg.set(it, null); }
+  // 번호 화면: 다른 번호에서 고른 몬스터의 드랍이라도 이 번호가 얻었으면 금액에 들어가므로 표에도 넣는다
+  else if (view !== 'all') { const ds = dropSet(); for (const it of Object.keys(S.days[d] || {})) if (!agg.has(it) && ds.has(it) && calc(it).gain > 0) agg.set(it, null); }
   if (!agg.size) { $('tableBox').innerHTML = '<div class="empty">왼쪽에서 사냥한 몬스터를 고르거나, 위의 "게임 화면 연결"을 누르고 가방을 열면 아이템이 여기에 나옵니다.</div>'; refreshCap(); drawTotal(); return; }
   const iq = $('iq').value.trim(), only = $('onlyHas').checked, rows = [];
   for (const [it, who] of agg) {
@@ -185,7 +216,7 @@ function refreshRow(tr){
   if (g) {
     g.textContent = c.now == null ? '—' : (c.gain > 0 ? '+' : '') + fmt(c.gain);
     g.className = 'gain ' + (c.now == null ? '' : c.gain > 0 ? 'pos' : c.gain < 0 ? 'neg' : '');
-    g.title = (c.now == null ? '오늘 수량 없음' : `전날 ${fmt(c.prev)}개 → 오늘 ${fmt(c.now)}개`) + ((g.disabled = locked($('date').value)) ? '' : ' · 눌러서 오늘 수량 고치기');
+    g.title = (c.now == null ? '오늘 수량 없음' : `전날 ${fmt(c.prev)}개 → 오늘 ${fmt(c.now)}개` + (c.moved ? ` · 다른 번호에서 줄어든 ${fmt(c.moved)}개는 뺌` : '')) + ((g.disabled = locked($('date').value)) ? '' : ' · 눌러서 오늘 수량 고치기');
   }
   const s = tr.querySelector('.s');
   if (!s.querySelector('.mkedit')) {
@@ -484,8 +515,8 @@ setFont(document.documentElement.dataset.font);
 // ---------- 시작 ----------
 $('date').value = today(); drawDay();
 drawSel();
-fetch('groups.json?v=202612241236').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612241236').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612241313').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612241313').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));
@@ -509,12 +540,12 @@ fetch('drops.json?v=202612241236').then(r => r.json()).then(data => {
 window.App = {drawRates, applyResult, resolve, priceOf, inTotal(){ const ds = dropSet(); return it => counted(it, ds); }, days: () => S.days, sangjae: () => !!S.sangjae, today, server: () => S.server, hasRow: (it, vid) => capRows.some(r => !r.pre && ((it && r.item === it) || (vid && r.vid === vid))),
   // 가방 이름을 고쳤을 때: 예전 이름에 넣었던 오늘 수량 지우기
   clearToday(it, k = 0){ const d = today(); if (readAt((S.days[d] || {})[it], k) == null) return; setCount(d, it, null, k); save(); refreshAll(); },
-  view: () => view, clients: used, connChanged(){ if (view !== 'all' && !window.ScreenRead?.connected(view)) setView('all'); else drawTotal(); }, // 보던 번호의 연결이 끊기면 합계로
+  view: () => view, clients: used, connChanged(){ const w = who, h = $('mobFor').hidden; drawFor(); if (who !== w || $('mobFor').hidden !== h) { drawList(); drawSel(); } if (view !== 'all' && !window.ScreenRead?.connected(view)) setView('all'); else drawTotal(); }, // 보던 번호의 연결이 끊기면 합계로
   firstDay: k => S.cl[k]?.first === today(),
   // 처음 연결한 날의 클라이언트: 오늘 수량에서 연결한 뒤에 얻은 것(gain: 아이템 → 수)을 뺀 나머지가 원래 있던 것
   born(k, gain){
     let hit = false;
     for (const [it, e] of Object.entries(S.days[today()] || {})) { const c = readAt(e, k); if (c == null) continue; const b = Math.max(0, c - (gain.get(it) || 0)); if (e.b?.[k] !== b) { (e.b ||= {})[k] = b; hit = true; } }
     if (hit) { save(); refreshAll(); }
-  }, items: () => ITEMS, selectedItems: () => [...new Set(S.selected.flatMap(m => (MON.get(m) || []).map(([i]) => ITEMS[i])))]};
+  }, items: () => ITEMS, selectedItems: (k = 'all') => [...dropSet(k)]};
 }
