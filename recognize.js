@@ -20,7 +20,7 @@ window.Recognizer = (() => {
   }
   async function loadGlyphs(items){
     if (index && index.items === items) return;
-    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612241313').then(r => r.json()).then(raw => {
+    if (!G) G = await (loadingG ||= fetch('glyphs.json?v=202612251530').then(r => r.json()).then(raw => {
       // 글자마다 12줄: 온각 3자리 16진수, 반각(영문·숫자) 2자리
       const out = {}, full = new Map(), halfM = new Map();
       for (const [ch, h] of Object.entries(raw)) {
@@ -276,7 +276,7 @@ window.Recognizer = (() => {
   // 이 창의 줄은 다른 창(굴림체 12점)과 달리 굴림 11점이고 글자마다 폭이 다르다 → 전용 글자 모양(glyphs11.json)으로 읽는다
   let G11 = null, loading11 = null;
   async function load11(){
-    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612241313').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
+    G11 ||= await (loading11 ||= fetch('glyphs11.json?v=202612251530').then(r => { if (!r.ok) throw new Error('glyphs11'); return r.json(); }).then(raw => {
       const all = Object.entries(raw).map(([ch, [w, h]]) => ({ch, w, cols: Array.from({length: w}, (_, x) => { let v = 0; for (let y = 0; y < 13; y++) if (parseInt(h.slice(y*4, y*4+4), 16) >> (15 - x) & 1) v |= 1 << y; return v; })}));
       return {num: all.filter(g => /[\d,]/.test(g.ch)), date: all.filter(g => /[\d\-: ]/.test(g.ch)), all};
     }).catch(e => { loading11 = null; throw e; }));

@@ -57,7 +57,7 @@ function villagePrice(o, rows, bag){ // o.lastGoods: 방금 설명 창으로 본
   if (!list.item && sel && cell === list.cell && sel.item) { list.item = sel.item; list.icon = null; } // 표에서 이름을 골라 준 뒤
   for (const r of rows) { if (r.town) list.towns.set(r.town, r.buy); if (!list.top || r.buy > list.top.buy) list.top = r; }
   const t = list.top, item = list.item, key = item + '|' + t.buy, fresh = key !== list.shown || !App.hasRow(item, list.id); list.shown = key;
-  return {fresh, vid: list.id, name: item || `물품취급 마을 ${t.buy.toLocaleString('ko-KR')}냥`, item, price: t.buy, sure: App.items().includes(item), place: t.town, gameDate: t.date, icon: list.icon};
+  return {fresh, vid: list.id, name: item || `${App.UNKNOWN} (${t.buy.toLocaleString('ko-KR')}냥)`, item, price: t.buy, sure: App.items().includes(item), place: t.town, gameDate: t.date, icon: list.icon};
 }
 // 육의전 창: 아이템마다 가장 싼 매물 값을 육의전 가격으로 저장한다. 바뀐 값만 저장해서, 직접 고친 값을 같은 화면이 다시 덮지 않는다
 // 검색한 물품만 받는다. 검색 칸이 비었거나, 글자만 적고 아직 검색을 안 눌러 다른 물품이 섞여 있으면 아무것도 넣지 않는다
@@ -101,7 +101,7 @@ async function readNow(o, force){
     let bag = o.bag.read(c);
     if (bag) {
       const r = App.applyResult({inventory: bag.inventory}, o.k); if (bag.track) window.Tabs?.track(bag.track, o.k);
-      parts.push(`가방 ${bag.inventory.length}종` + (r.inv ? ` (수량 ${r.inv}개 바뀜)` : '') + (bag.unknown.length ? ` · 이름 모르는 그림 ${bag.unknown.length}개` : ''));
+      parts.push(`가방 ${bag.inventory.length}종` + (r.inv ? ` (수량 ${r.inv}개 바뀜)` : '') + (bag.unknown.length ? ` · ${App.UNKNOWN} ${bag.unknown.length}개` : ''));
       drawBag(o, bag);
     }
     // 설명 창 가격: 노란 "판매가격" 줄이 있을 때만 글자 읽기
@@ -123,7 +123,7 @@ async function readNow(o, force){
       if (!res.village && o.list) o.list.gone = true;
       if (res.village) {
         const v = villagePrice(o, res.village, bag); if (v.fresh) App.applyResult({shop: [v]}); // 같은 값이면 다시 넣지 않는다 (직접 고친 값을 덮지 않게)
-        parts.push(`${v.item || '이름 모르는 물건'} ${v.place} ${v.price.toLocaleString('ko-KR')}냥` + (v.sure ? '' : ' (아래 표에서 아이템 이름을 골라 주세요)'));
+        parts.push(`${v.item || App.UNKNOWN} ${v.place} ${v.price.toLocaleString('ko-KR')}냥` + (v.sure ? '' : ' (아래 표에서 아이템 이름을 골라 주세요)'));
       }
     }
     if (parts.length) msg(`${tagOf(o)}${new Date().toLocaleTimeString('ko-KR')} 읽음: ${parts.join(' / ')}` + (bag?.note ? ' — ' + bag.note : ''));
@@ -152,7 +152,7 @@ function drawBags(){
   if (key === bagKey && box.querySelector('.baglist')) return;
   bagKey = key;
   const top = box.querySelector('.baglist')?.scrollTop || 0;
-  box.innerHTML = `<p class="muted" style="margin:0 0 8px">수량은 가방만 열어 두면 계속 반영됩니다.${todo ? ` 이름 모르는 ${todo}개는 마우스를 한 번 올리거나 검색해서 저장해 주세요. 그다음부터는 자동입니다.` : ''}</p>
+  box.innerHTML = `<p class="muted" style="margin:0 0 8px">수량은 가방만 열어 두면 계속 반영됩니다.${todo ? ` ${App.UNKNOWN} ${todo}개는 마우스를 한 번 올리거나 검색해서 저장해 주세요. 그다음부터는 자동입니다.` : ''}</p>
     <div class="baglist">${show.map(c => (many() ? `<div class="bagcl">${c.k + 1}번</div>` : '') + c.view.list.map((u, i) => {
       const edit = !u.item || c.editing.has(i);
       return `<div class="bagrow${edit ? ' new' : ''}${fresh.has(u.item) ? ' got' : ''}" data-k="${c.k}" data-u="${i}">

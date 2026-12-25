@@ -515,8 +515,8 @@ setFont(document.documentElement.dataset.font);
 // ---------- 시작 ----------
 $('date').value = today(); drawDay();
 drawSel();
-fetch('groups.json?v=202612241313').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612241313').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612251530').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612251530').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));
@@ -537,7 +537,7 @@ fetch('drops.json?v=202612241313').then(r => r.json()).then(data => {
   drawList(); drawCap(); drawTable(); refreshAll(); drawRates();
 }).catch(() => { $('mlist').innerHTML = '<p class="warn">드랍 자료를 불러오지 못했습니다. 새로고침해 주세요.</p>'; });
 
-window.App = {drawRates, applyResult, resolve, priceOf, inTotal(){ const ds = dropSet(); return it => counted(it, ds); }, days: () => S.days, sangjae: () => !!S.sangjae, today, server: () => S.server, hasRow: (it, vid) => capRows.some(r => !r.pre && ((it && r.item === it) || (vid && r.vid === vid))),
+window.App = {UNKNOWN: '미확인 아이템', drawRates, applyResult, resolve, priceOf, inTotal(){ const ds = dropSet(); return it => counted(it, ds); }, days: () => S.days, sangjae: () => !!S.sangjae, today, server: () => S.server, hasRow: (it, vid) => capRows.some(r => !r.pre && ((it && r.item === it) || (vid && r.vid === vid))),
   // 가방 이름을 고쳤을 때: 예전 이름에 넣었던 오늘 수량 지우기
   clearToday(it, k = 0){ const d = today(); if (readAt((S.days[d] || {})[it], k) == null) return; setCount(d, it, null, k); save(); refreshAll(); },
   view: () => view, clients: used, connChanged(){ const w = who, h = $('mobFor').hidden; drawFor(); if (who !== w || $('mobFor').hidden !== h) { drawList(); drawSel(); } if (view !== 'all' && !window.ScreenRead?.connected(view)) setView('all'); else drawTotal(); }, // 보던 번호의 연결이 끊기면 합계로

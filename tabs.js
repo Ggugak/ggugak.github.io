@@ -3,6 +3,7 @@
 window.Tabs = (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const UNKNOWN = App.UNKNOWN; // 이름을 모르는 것은 어디서나 '미확인 아이템' (사용자 지정 2026-12-25)
   const fmt = n => Math.round(n).toLocaleString('ko-KR');
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -27,7 +28,7 @@ window.Tabs = (() => {
 
   // ---------- 시간당 상재 ----------
   // run: {asked, start(가방을 처음 읽은 때), end, cl: {클라이언트 번호: {recs, late(끝난 뒤 가방을 다시 읽기 시작한 때), done(마지막까지 셈)}}}
-  // recs: [{f 그림, item 이름('' = 모름), last 지금 보이는 만큼의 수량, ref 아는 전체 수량, gain 얻은 수량, base 시작할 때 있던 것, p 한 번 더 확인할 늘어난 수, low 줄어든 것을 처음 본 때}]
+  // recs: [{f 그림, item 이름('' = 모름), last 지금 보이는 만큼의 수량, ref 아는 전체 수량, gain 얻은 수량, base 시작할 때 있던 것, p 한 번 더 확인할 늘어난 수, low 줄어든 것을 처음 본 때, img 미확인 아이템의 칸 그림}]
   const HKEY = 'gersang-calc-hour-v1', HOUR = 3600000;
   const H = {run: null, past: [], ...load(HKEY, {})};
   const saveH = () => store(HKEY, H);
@@ -78,7 +79,7 @@ window.Tabs = (() => {
       let x = u.item && recs.find(x => x.item === u.item);
       // 이름이 나중에 붙거나 고쳐진 그림: 같은 그림의 기록을 이어서 쓴다
       const y = recs.find(y => y !== x && Bag.same(y.f, u.f) && (!y.item || !listed(y.item)) && (!x || (!y.item && !t.list.some(v => !v.item && Bag.same(v.f, y.f)))));
-      if (x && y) { for (const k of ['last', 'ref', 'gain']) x[k] += y[k]; recs.splice(recs.indexOf(y), 1); }
+      if (x && y) { for (const k of ['last', 'ref', 'gain']) x[k] += y[k]; x.img ||= y.img; recs.splice(recs.indexOf(y), 1); }
       if (!x && y) { x = y; if (u.item) x.item = u.item; }
       return x;
     };
@@ -87,8 +88,8 @@ window.Tabs = (() => {
       const was = Math.max(x.ref, x.last); x.last += u.n;
       if (x.last > was) { if (x.re) x.gain += x.last - was; x.ref = x.last; }
     }
-    const sum = new Map(recs.map(x => [x, 0]));
-    for (const u of t.list) { const x = find(u) || add(recs, u, false); sum.set(x, (sum.get(x) || 0) + u.n); }
+    const sum = new Map(recs.map(x => [x, 0])), pic = new Map();
+    for (const u of t.list) { const x = find(u) || add(recs, u, false); sum.set(x, (sum.get(x) || 0) + u.n); pic.set(x, u.img); }
     // 마우스가 그림을 가리면 모르는 그림이 잠깐 생긴다. 그동안에는 줄어든 수를 믿지 않는다
     const odd = recs.some(x => !x.item && !x.base && sum.get(x) > 0);
     for (const x of [...recs]) {
@@ -104,17 +105,27 @@ window.Tabs = (() => {
         else if (!x.low) x.low = now;
         else if (now - x.low >= 6000 && !odd) { x.last += d; x.ref += d; x.low = 0; } // 팔거나 창고에 넣음: 이미 센 것은 그대로 둔다
       }
+      if (x.item) delete x.img; else if (x.gain > 0 && pic.get(x)) x.img = pic.get(x); // 이름 있는 것의 그림은 아래 PICS에 둔다
     }
   }
   const gained = recs => { const by = new Map(); for (const x of recs) if (x.item && x.gain > 0) by.set(x.item, (by.get(x.item) || 0) + x.gain); return [...by].map(([item, n]) => { const p = App.priceOf(item); return {item, n, plain: p.plain, best: p.best}; }); };
-  const unnamed = recs => recs.reduce((a, x) => a + (x.item ? 0 : x.gain), 0);
+  // 미확인 아이템: 그림마다 한 줄 [{img, n}]
+  const unnamed = recs => { const l = []; for (const x of recs) if (!x.item && x.gain > 0) { const o = l.find(o => Bag.same(o.f, x.f)); if (o) { o.n += x.gain; o.img ||= x.img; } else l.push({f: x.f, img: x.img, n: x.gain}); } return l.map(({img, n}) => ({img, n})); };
+  // 이 탭에 나온 아이템의 칸 그림 {이름: {f, img}}. 기록마다 넣지 않고 이름마다 하나만 남긴다
+  const GKEY = 'gersang-calc-pics-v1', PICS = load(GKEY, {});
+  const picOf = it => PICS[it]?.img || BS.flatMap(b => b?.list || []).find(u => u.item === it)?.img;
+  function keepPics(list){
+    const need = new Set([...H.past.flatMap(p => p.items.map(x => x.item)), ...(H.run ? recsOf(H.run) : []).filter(x => x.gain > 0).map(x => x.item)]); let on = false;
+    for (const u of list) if (u.item && u.img && need.has(u.item) && !(PICS[u.item] && Bag.same(PICS[u.item].f, u.f))) { PICS[u.item] = {f: u.f, img: u.img}; on = true; }
+    if (on) store(GKEY, PICS);
+  }
   const unit = x => App.sangjae() ? x.best : x.plain;
   const total = items => items.reduce((a, x) => a + unit(x) * x.n, 0);
   function finish(early){
     const r = H.run; if (!r) return; H.run = null;
     if (!r.start) { saveH(); stopClock(); draw(); return; }
     const recs = recsOf(r), items = gained(recs), end = early ? Math.min(Date.now(), r.end) : r.end;
-    if (!early || items.length) H.past.unshift({start: r.start, end, items, unnamed: unnamed(recs)});
+    if (!early || items.length) H.past.unshift({start: r.start, end, items, unk: unnamed(recs)}); // 예전 기록에는 unk 대신 unnamed(개수만)가 있다
     saveH(); stopClock(); draw(); if (!early && Date.now() - end < 1800000) alarm(total(items)); // 한참 지나 다시 연 것이면 조용히 기록만
   }
   $('hStart').onclick = () => {
@@ -158,22 +169,24 @@ window.Tabs = (() => {
       : '세는 중입니다. 시작할 때 있던 것은 빼고 늘어난 것만 셉니다.';
     if ($('hMsg').textContent !== m) $('hMsg').textContent = m;
   }
-  const itemTable = (items, un) => items.length || un ? `<div class="tw"><table class="list"><thead><tr><th class="l">아이템</th><th>얻은 수량</th><th>가격</th><th>합계</th></tr></thead><tbody>${
-    [...items].sort((a, b) => unit(b) * b.n - unit(a) * a.n).map(x => `<tr><td class="l">${esc(x.item)}</td><td>+${fmt(x.n)}</td><td>${unit(x) ? fmt(unit(x)) : '<span class="muted">가격 모름</span>'}</td><td>${unit(x) ? fmt(unit(x) * x.n) : '—'}</td></tr>`).join('')}${
-    un ? `<tr><td class="l">이름 모르는 아이템<small class="muted">마우스를 한 번 올리거나 인벤토리 탭에서 이름을 골라 주세요</small></td><td>+${fmt(un)}</td><td>—</td><td>—</td></tr>` : ''}</tbody></table></div>` : '';
+  // 칸 그림 아래쪽에는 그때 가방에 있던 개수가 적혀 있어, 얻은 수량과 헷갈리지 않게 윗부분만 보여 준다
+  const named = (img, name) => `<div class="invnm"><span class="gotimg">${img ? `<img src="${esc(img)}" alt="">` : ''}</span><span>${name}</span></div>`;
+  const itemTable = (items, un) => items.length || un.length ? `<div class="tw"><table class="list"><thead><tr><th class="l">아이템</th><th>얻은 수량</th><th>가격</th><th>합계</th></tr></thead><tbody>${
+    [...items].sort((a, b) => unit(b) * b.n - unit(a) * a.n).map(x => `<tr><td class="l">${named(picOf(x.item), esc(x.item))}</td><td>+${fmt(x.n)}</td><td>${unit(x) ? fmt(unit(x)) : '<span class="muted">가격 모름</span>'}</td><td>${unit(x) ? fmt(unit(x) * x.n) : '—'}</td></tr>`).join('')}${
+    un.map(x => `<tr><td class="l">${named(x.img, UNKNOWN)}</td><td>+${fmt(x.n)}</td><td>—</td><td>—</td></tr>`).join('')}</tbody></table></div>` : '';
   function drawHour(){
     drawClock();
-    const r = H.run, items = r ? gained(recsOf(r)) : [], un = r ? unnamed(recsOf(r)) : 0;
+    const r = H.run, items = r ? gained(recsOf(r)) : [], un = r ? unnamed(recsOf(r)) : [];
     $('hTotal').textContent = fmt(total(items)) + ' 냥';
     $('hLab').textContent = '1시간 동안 얻은 금액' + (App.sangjae() ? ' (상재 포함)' : '');
-    $('hTable').innerHTML = itemTable(items, un) || (r?.start ? '<div class="empty">아직 새로 얻은 아이템이 없습니다.</div>' : '<div class="empty">시작을 누르면 그때부터 1시간 동안 얻은 아이템이 여기에 쌓입니다.</div>');
+    $('hTable').innerHTML = itemTable(items, un) + (un.length ? `<p class="muted">${UNKNOWN}은 게임에서 마우스를 한 번 올리거나 인벤토리 탭에서 이름을 골라 주시면 금액에 들어갑니다.</p>` : '') || (r?.start ? '<div class="empty">아직 새로 얻은 아이템이 없습니다.</div>' : '<div class="empty">시작을 누르면 그때부터 1시간 동안 얻은 아이템이 여기에 쌓입니다.</div>');
   }
   function drawPast(){
     const open = new Set([...document.querySelectorAll('#hPast details[open]')].map(d => d.dataset.s));
     $('hPast').innerHTML = H.past.length ? H.past.map((p, i) => {
       const s = new Date(p.start), t = d => new Date(d).toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit'}), min = Math.round((p.end - p.start) / 60000);
       return `<details class="past" data-s="${p.start}"${open.has(String(p.start)) ? ' open' : ''}><summary><span>${s.getMonth() + 1}월 ${s.getDate()}일 ${t(p.start)}~${t(p.end)}</span><span class="muted">${min}분 · ${p.items.length}종</span><b>${fmt(total(p.items))} 냥</b></summary>
-        ${itemTable(p.items, 0) || '<p class="muted">얻은 아이템이 없습니다.</p>'}${p.unnamed ? `<p class="muted">이름을 몰라 빠진 아이템 ${fmt(p.unnamed)}개</p>` : ''}<button class="lnk" data-del="${i}">이 기록 지우기</button></details>`; }).join('') : '<p class="muted">끝난 기록이 여기에 남습니다. 가격은 끝났을 때 값으로 남습니다.</p>';
+        ${itemTable(p.items, p.unk || (p.unnamed ? [{n: p.unnamed}] : [])) || '<p class="muted">얻은 아이템이 없습니다.</p>'}<button class="lnk" data-del="${i}">이 기록 지우기</button></details>`; }).join('') : '<p class="muted">끝난 기록이 여기에 남습니다. 가격은 끝났을 때 값으로 남습니다.</p>';
   }
   $('hPast').onclick = e => {
     const b = e.target.closest('[data-del]'); if (!b) return;
@@ -279,7 +292,7 @@ window.Tabs = (() => {
   const BKEY = k => 'gersang-calc-bag-v1' + (k ? '-' + (k + 1) : ''), BS = [0, 1, 2].map(k => load(BKEY(k), null)), bagKeys = ['', '', ''];
   const bagsShown = () => BS.map((b, k) => b && {...b, k}).filter(b => b && (App.view() === 'all' || App.view() === b.k)); // 위에서 고른 클라이언트의 가방 (합계면 모두)
   function bag(list, k = 0){
-    if (!list.length) return;
+    if (!list.length) return; keepPics(list);
     const key = JSON.stringify(list.map(u => [u.item, u.n])), same = key === bagKeys[k]; bagKeys[k] = key;
     BS[k] = {at: Date.now(), list: list.map(u => ({item: u.item, n: u.n, img: u.img}))};
     if (!same) store(BKEY(k), BS[k]);
@@ -297,7 +310,7 @@ window.Tabs = (() => {
     // 합계에 쓰인 가격 칸은 굵게
     const cell = (v, use, sub) => `<td class="${use && v ? 'use' : ''}">${v ? fmt(v) : '<span class="muted">—</span>'}${sub ? `<small class="muted">${sub}</small>` : ''}</td>`;
     $('invBox').innerHTML = `<div class="tw"><table class="list"><thead><tr><th class="l">아이템</th><th>수량</th><th>기본가</th><th>상재가</th><th>육의전가</th><th>합계</th></tr></thead><tbody>${rows.map(r => `<tr>
-      <td class="l"><div class="invnm"><img class="invimg" src="${esc(r.img || '')}" alt=""><span>${r.item ? esc(r.item) : '<span class="muted">이름 모름</span>'}</span></div></td><td>${fmt(r.n)}</td>
+      <td class="l"><div class="invnm"><img class="invimg" src="${esc(r.img || '')}" alt=""><span>${r.item ? esc(r.item) : `<span class="muted">${UNKNOWN}</span>`}</span></div></td><td>${fmt(r.n)}</td>
       ${cell(r.p.base, !r.p.mk && r.u === r.p.base)}${cell(r.p.sang, !r.p.mk && App.sangjae(), r.p.no ? '무기 · 없음' : '')}${cell(r.p.mk?.price, true, r.p.mk?.src === 'fixed' ? '고정' : r.p.mk?.src === 'shared' ? '공유' : '')}
       <td class="use">${r.u ? fmt(r.sum) : '<span class="muted">가격 모름</span>'}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td class="l" colspan="5">총액${App.sangjae() ? ' (상재 포함)' : ''}${none ? ` · 가격 모르는 아이템 ${none}종은 빠짐` : ''}</td><td>${fmt(rows.reduce((a, r) => a + r.sum, 0))} 냥</td></tr></tfoot></table></div>`;
