@@ -35,6 +35,7 @@ window.Prices = (() => {
     // 물품취급 마을에 파는 물건(무기)인지: 상재(1.3배)가 붙지 않는다
     noSangjae: it => !!(map[it] && (map[it].goods || map[it].place)),
     all: () => map,
+    names: () => [...new Set([mk, sh.market, map, sh.shop].flatMap(o => Object.keys(o)))], // 가격이 있는 이름 (craft.js가 띄어쓰기가 다른 이름을 찾을 때)
     // 공유 저장소에서 받은 값. all이면 통째로 바꾸고, 아니면 바뀐 것만 더한다
     setShared(d, all){
       if (all) sh = {shop: {}, market: {}};

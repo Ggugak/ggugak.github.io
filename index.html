@@ -8,13 +8,13 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="style.css?v=202612251530">
+<link rel="stylesheet" href="style.css?v=202612291803">
 <script>document.documentElement.dataset.theme = localStorage.getItem('gersang-theme') || 'dark'; document.documentElement.dataset.font = localStorage.getItem('gersang-font') || 'hanseok';</script>
 </head>
 <body>
 <header>
   <h1>해성그룹 상재 계산기</h1>
-  <canvas id="rain" aria-hidden="true"></canvas><img id="coinImg" src="art-coin.webp?v=202612251530" alt="" hidden>
+  <canvas id="rain" aria-hidden="true"></canvas><img id="coinImg" src="art-coin.webp?v=202612291803" alt="" hidden>
 </header>
 <div class="tabbar">
 <nav class="tabs" id="tabs" role="tablist" aria-label="기능 고르기">
@@ -23,7 +23,9 @@
   <button role="tab" id="t-inv" data-tab="inv" aria-controls="p-inv">인벤토리</button>
   <button role="tab" id="t-hist" data-tab="hist" aria-controls="p-hist">상재 히스토리</button>
   <button role="tab" id="t-rate" data-tab="rate" aria-controls="p-rate">드랍률</button>
+  <button role="tab" id="t-craft" data-tab="craft" aria-controls="p-craft" aria-haspopup="true" aria-expanded="false">제작</button>
 </nav>
+<div class="tlist craftm" id="craftMenu" aria-label="제작 종류"><button data-craft="m">용병</button><button data-craft="i">아이템</button><button data-craft="s">주술</button></div>
   <div class="tright">
     <div class="drop" id="srvDrop">
       <button class="tnow" id="srvNow" aria-expanded="false" aria-controls="srvList">서버 고르기</button>
@@ -157,17 +159,30 @@
   <section class="ratep" aria-label="아이템별 드랍률" aria-live="polite" id="rbox"></section>
   </div>
   </div>
+
+  <div class="tabp" id="p-craft" role="tabpanel" aria-labelledby="t-craft" hidden>
+  <div class="work">
+  <section class="side" aria-label="만들 것 고르기">
+    <h2>제작</h2>
+    <div class="seg cseg" id="cseg" role="group" aria-label="제작 종류"><button data-craft="m">용병</button><button data-craft="i">아이템</button><button data-craft="s">주술</button></div>
+    <input type="search" id="cq" aria-label="제작 이름 검색">
+    <div class="mlist" id="clist"></div>
+  </section>
+  <section class="ratep" aria-label="재료와 총 합계" id="cbox"></section>
+  </div>
+  </div>
 </main>
-<p class="fontby">글꼴: 가평한석봉(가평군), 부크크 고딕(부크크), 조선일보명조체(조선일보사), 산하엽(형민하·자모), OG 르네상스 비밀(온글잎), PF스타더스트(피나타), 솔뫼 김대건체(한국콘텐츠진흥원)</p>
+<p class="fontby">글꼴: 가평한석봉(가평군), 부크크 고딕(부크크), 조선일보명조체(조선일보사), 산하엽(형민하·자모), OG 르네상스 비밀(온글잎), PF스타더스트(피나타), 솔뫼 김대건체(한국콘텐츠진흥원)<br>제작식: 거상짱, 지플릭스, 거상 위키</p>
 <datalist id="allItems"></datalist>
-<script src="prices.js?v=202612251530"></script>
-<script src="app.js?v=202612251530"></script>
-<script src="recognize.js?v=202612251530"></script>
-<script src="bag.js?v=202612251530"></script>
-<script src="share.js?v=202612251530"></script>
-<script src="unscale.js?v=202612251530"></script>
-<script src="tabs.js?v=202612251530"></script>
-<script src="screen.js?v=202612251530"></script>
-<script src="rain.js?v=202612251530"></script>
+<script src="prices.js?v=202612291803"></script>
+<script src="app.js?v=202612291803"></script>
+<script src="recognize.js?v=202612291803"></script>
+<script src="bag.js?v=202612291803"></script>
+<script src="share.js?v=202612291803"></script>
+<script src="unscale.js?v=202612291803"></script>
+<script src="craft.js?v=202612291803"></script>
+<script src="tabs.js?v=202612291803"></script>
+<script src="screen.js?v=202612291803"></script>
+<script src="rain.js?v=202612291803"></script>
 </body>
 </html>

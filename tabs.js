@@ -1,4 +1,4 @@
-// 탭 네 개: 상재(app.js) / 시간당 상재 / 인벤토리 / 상재 히스토리
+// 탭: 상재(app.js) / 시간당 상재 / 인벤토리 / 상재 히스토리 / 드랍률(app.js) / 제작(craft.js)
 // screen.js가 가방을 읽을 때마다 Tabs.track(얻은 것 세기)과 Tabs.bag(가방 목록)을, app.js가 수량·가격이 바뀔 때마다 Tabs.changed를 부른다
 window.Tabs = (() => {
   const $ = id => document.getElementById(id);
@@ -9,7 +9,7 @@ window.Tabs = (() => {
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
   // ---------- 탭 바꾸기 (주소 끝의 #hour 등으로도 바로 열림) ----------
-  const NAMES = ['calc', 'hour', 'inv', 'hist', 'rate'];
+  const NAMES = ['calc', 'hour', 'inv', 'hist', 'rate', 'craft'];
   let cur = '';
   function show(t){
     if (!NAMES.includes(t)) t = 'calc';
@@ -24,7 +24,7 @@ window.Tabs = (() => {
     show(NAMES[(NAMES.indexOf(cur) + d + NAMES.length) % NAMES.length]); $('t-' + cur).focus();
   };
   addEventListener('hashchange', () => show(location.hash.slice(1)));
-  const draw = () => { if (cur === 'hour') { drawHour(); drawPast(); } if (cur === 'hist') drawHist(); if (cur === 'inv') drawInv(); if (cur === 'rate') App.drawRates(); };
+  const draw = () => { if (cur === 'hour') { drawHour(); drawPast(); } if (cur === 'hist') drawHist(); if (cur === 'inv') drawInv(); if (cur === 'rate') App.drawRates(); if (cur === 'craft') Craft.draw(); };
 
   // ---------- 시간당 상재 ----------
   // run: {asked, start(가방을 처음 읽은 때), end, cl: {클라이언트 번호: {recs, late(끝난 뒤 가방을 다시 읽기 시작한 때), done(마지막까지 셈)}}}
