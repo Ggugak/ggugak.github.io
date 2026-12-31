@@ -10,17 +10,30 @@ const live = () => CL.filter(c => c.stream), many = () => live().length > 1 || A
 // 자세한 글은 아래 칸에, 연결 버튼 옆에는 두 줄까지만 (전체는 마우스를 올리면)
 const msg = (t, bad) => { $('scrMsg').textContent = t; $('scrMsg').className = bad ? 'warn' : 'muted'; $('connMsg').textContent = $('connMsg').title = t; $('connMsg').classList.toggle('bad', !!bad); };
 
+// 한 장 받기는 차례로: 가방 읽기와 전투 확인이 겹치면 한쪽이 실패할 수 있다
+const frame = o => o.shot = (o.shot || Promise.resolve()).then(() => Promise.race([o.icap.grabFrame().catch(() => null), new Promise(r => setTimeout(r, 1000, null))]));
 // 크롬이 게임 창에 가려지거나 다른 탭을 보고 있으면(document.hidden) 동영상 칸이 멈출 수 있어서, 공유 화면에서 바로 한 장을 받는다
-async function grab({stream, icap, cv, ctx, vid}){
+async function grab(o){
+  const {stream, icap, cv, ctx, vid} = o;
   if (!stream) return null;
   if (document.hidden && icap) {
-    const b = await Promise.race([icap.grabFrame().catch(() => null), new Promise(r => setTimeout(r, 1000, null))]);
+    const b = await frame(o);
     if (b) { cv.width = b.width; cv.height = b.height; ctx.drawImage(b, 0, 0); b.close(); return cv; }
   }
   if (!vid.videoWidth) return null;
   cv.width = vid.videoWidth; cv.height = vid.videoHeight;
   ctx.drawImage(vid, 0, 0);
   return cv;
+}
+// 전투 횟수 세기 (battle.js). 가방 읽기보다 자주, 화면 아래 두 조각만 보므로 가볍다
+async function watch(o){
+  if (o.watching) return; o.watching = true;
+  try {
+    const b = document.hidden && o.icap ? await frame(o) : null;
+    if (b) { if (o.stream) Battle.see(o.k, b, b.width, b.height); b.close(); }
+    else if (o.stream && o.vid.videoWidth) Battle.see(o.k, o.vid, o.vid.videoWidth, o.vid.videoHeight);
+  } catch (e) {}
+  o.watching = false;
 }
 // 화면이 바뀌었을 때만 읽도록 작은 요약값을 비교한다
 function signature(c){
@@ -183,12 +196,12 @@ $('bagBox').addEventListener('click', e => {
 });
 $('bagBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') saveBagName(e.target.closest('[data-u]')); });
 // 연결돼 있는 동안 화면마다 1.5초에 한 번 읽기. 여러 개면 한꺼번에 몰리지 않게 차례로 돌아가며 읽는다. 가려진 탭의 시계는 브라우저가 늦추기 때문에, 늦춰지지 않는 별도 일꾼(Worker)의 시계를 쓴다
-function stopAuto(){ if (timer) { if (timer.terminate) timer.terminate(); else clearInterval(timer); } timer = null; }
+function clock(ms, f){ try { const w = new Worker(URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], {type: 'text/javascript'}))); w.onmessage = f; return () => w.terminate(); } catch (e) { const t = setInterval(f, ms); return () => clearInterval(t); } }
+function stopAuto(){ for (const f of timer || []) f(); timer = null; }
 function setAuto(){
   stopAuto(); const n = live().length; if (!n) return;
   const next = () => { const l = live(); if (l.length && !busy) readNow(l[turn++ % l.length], false); };
-  try { timer = new Worker(URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${1500 / n})`], {type: 'text/javascript'}))); timer.onmessage = next; }
-  catch (e) { timer = setInterval(next, 1500 / n); }
+  timer = [clock(1500 / n, next), clock(500, () => live().forEach(watch))];
 }
 
 // 단추 글씨와 화면 칸을 지금 연결에 맞춘다
@@ -198,7 +211,7 @@ function drawConn(){
     o.btn.textContent = on ? (many() ? o.k + 1 + '번 ' : '') + '연결 끊기' : o.k ? o.k + 1 + '번 연결' : '게임 화면 연결';
   }
   $('vid').parentElement.classList.toggle('on', live().length > 0); if (!live().length) $('live').textContent = '';
-  App.connChanged();
+  App.connChanged(); Battle.draw();
 }
 // 같은 창을 두 번 고르면 수량이 두 배가 된다. 크롬이 붙이는 창 번호(window:123:0)로 알아본다
 const winId = s => (s?.getVideoTracks()[0]?.label.match(/^(?:window|screen):\d+/) || [''])[0];

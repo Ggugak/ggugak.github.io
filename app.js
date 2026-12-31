@@ -248,7 +248,7 @@ function drawTotal(){
   const d = $('date').value; let t = 0, np = 0;
   const ds = dropSet();
   for (const it of Object.keys(S.days[d] || {})) { if (!counted(it, ds)) continue; const c = calc(it, 'all'); if (c.gain > 0) { if (!c.unit) np++; t += c.money; } }
-  drawClients(d, ds);
+  drawClients(d, ds); window.Battle?.draw();
   $('total').textContent = fmt(t) + ' 냥';
   $('sumLab').textContent = '총 판매금액' + (np ? ` · 가격 없는 아이템 ${np}개` : '');
   const pd = Object.keys(S.days).filter(x => x < d && Object.keys(S.days[x]).length).sort();
@@ -515,8 +515,8 @@ setFont(document.documentElement.dataset.font);
 // ---------- 시작 ----------
 $('date').value = today(); drawDay();
 drawSel();
-fetch('groups.json?v=202612291803').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612291803').then(r => r.json()).then(data => {
+fetch('groups.json?v=202612311847').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
+fetch('drops.json?v=202612311847').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));

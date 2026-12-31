@@ -140,7 +140,7 @@ window.Craft = (() => {
     $('cq').placeholder = KINDS[S.kind] + ' 이름 검색';
     if (R) { drawList(); drawBox(0); return; }
     if (asked) return; asked = true; $('cbox').innerHTML = '<p class="muted">제작식을 불러오는 중입니다.</p>';
-    fetch('recipes.json?v=202612291803').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(d => { R = d.list; draw(); })
+    fetch('recipes.json?v=202612311847').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(d => { R = d.list; draw(); })
       .catch(() => { asked = false; $('cbox').innerHTML = '<p class="muted">제작식을 불러오지 못했습니다. 새로고침해 주세요.</p>'; });
   }
   const reset = () => { clearTimeout(closing); closing = 0; stack = []; };
