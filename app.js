@@ -43,7 +43,9 @@ function drawRates(){
   drawRate();
 }
 function drawRate(){
-  $('rbox').innerHTML = `<h2>${esc(rateOf)}</h2><ul class="rates">${RATES.get(rateOf).map(([it, r, solo]) => `<li><span>${esc(it)}${solo ? ' <em>솔로</em>' : ''}</span><b>${pct(r)}</b></li>`).join('')}</ul><p class="muted">참고용 · 실제와 다를 수 있음</p>`;
+  // 전투 조합: 자기 이름이 없거나(이름을 못 맞춤) 같은 몬스터가 두 번 나오면(조합 여러 개가 섞임) 모르는 것으로 본다
+  const g = GROUPS[rateOf] || [], ok = g.some(([m]) => m === rateOf) && new Set(g.map(([m]) => m)).size === g.length && g.every(([m]) => RATES.has(m));
+  Sim.show($('rbox'), rateOf, RATES.get(rateOf), ok ? g.map(([m, c]) => [m, c, RATES.get(m)]) : null); // 확률표와 드랍 시뮬레이터 (sim.js)
 }
 $('rq').oninput = drawRates;
 $('rlist').onclick = ev => {
@@ -515,8 +517,8 @@ setFont(document.documentElement.dataset.font);
 // ---------- 시작 ----------
 $('date').value = today(); drawDay();
 drawSel();
-fetch('groups.json?v=202612311847').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); }).catch(() => {});
-fetch('drops.json?v=202612311847').then(r => r.json()).then(data => {
+fetch('groups.json?v=202701020450').then(r => r.json()).then(g => { GROUPS = g.groups || {}; drawList(); drawSel(); drawRates(); }).catch(() => {});
+fetch('drops.json?v=202701020450').then(r => r.json()).then(data => {
   // "(솔로사냥)"이 붙은 이름은 같은 아이템이므로 하나로 합친다
   ITEMS = [...new Set(data.items.map(baseName))]; NORM = new Map(ITEMS.map(it => [norm(it), it]));
   const at = new Map(ITEMS.map((it, i) => [it, i]));

@@ -48,7 +48,7 @@ window.Quest = (() => {
   function draw(){
     if (R) { drawList(); drawBox(); return; }
     if (asked) return; asked = true; $('qbox').innerHTML = '<p class="muted">임무를 불러오는 중입니다.</p>';
-    fetch('quests.json?v=202612311847').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(d => { R = d.list; pick = Math.max(0, R.findIndex(x => x.r.some(y => !y.o))); draw(); const on = $('qlist').querySelector('.on'); if (on) $('qlist').scrollTop = on.offsetTop - $('qlist').offsetTop - 60; })
+    fetch('quests.json?v=202701020450').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(d => { R = d.list; pick = Math.max(0, R.findIndex(x => x.r.some(y => !y.o))); draw(); const on = $('qlist').querySelector('.on'); if (on) $('qlist').scrollTop = on.offsetTop - $('qlist').offsetTop - 60; })
       .catch(() => { asked = false; $('qbox').innerHTML = '<p class="muted">임무를 불러오지 못했습니다. 새로고침해 주세요.</p>'; });
   }
 

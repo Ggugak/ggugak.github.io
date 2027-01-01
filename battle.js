@@ -5,7 +5,7 @@ window.Battle = (() => {
   const KEY = 'gersang-calc-battle-v1', PW = 250, PH = 110, C = 5, M = 2, NX = PW / C, NY = PH / C;
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }; // {날짜: [1번, 2번, 3번]}
   const cv = document.createElement('canvas'), g = cv.getContext('2d', {willReadFrequently: true}); cv.width = PW + 2 * M; cv.height = PH + 2 * M;
-  let T = null; fetch('battle.json?v=202612311847').then(r => r.json()).then(d => { T = d; }).catch(() => {});
+  let T = null; fetch('battle.json?v=202701020450').then(r => r.json()).then(d => { T = d; }).catch(() => {});
 
   // 판 하나를 원래 크기로 줄여 밝기로. sx·sy = 게임이 늘어난 배수
   function light(src, W, H, side, sx, sy){
